@@ -481,3 +481,13 @@ WebView2/WKWebView when available):**
   Reviewed 2026-12-09: UX, frontend, architect, end-user; applied tray keyboard
   access, fieldset labelling, and the double-scroll fixes; waived export-focus
   return, scroll affordance, and status-height fallback.
+- 2026-12-09: quiet workspace actions shipped. Library-row Add uses the quiet
+  (borderless-at-rest) button style with a wash hover and disabled reset; Add
+  song becomes secondary so the app-bar Save is the only filled primary at rest
+  (the library inline editor keeps its own primary Save while open). The
+  preview Sheet strip loses its enclosing card and its legend takes
+  section-heading weight, and the search placeholder shortens to "Search
+  songs…". No Rust, model, IPC, storage, schema, backup-envelope, CSP, or fs
+  change. Reviewed 2026-12-09: UX (trimmed round, styling-only diff); applied
+  hover/disabled and legend fixes; waived the inline-editor primary as
+  per-form intent.

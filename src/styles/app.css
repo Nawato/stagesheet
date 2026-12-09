@@ -405,6 +405,23 @@ input[type="file"]::file-selector-button {
   font-size: 12.5px;
 }
 
+/* Row actions: keep the label and target, drop the resting fill so a list of
+   them never becomes a wall of green. Hover still reads as a button. */
+.btn-quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+.btn-quiet:hover {
+  background: #f6f4ef;
+}
+
+.btn-quiet:disabled:hover,
+.btn-quiet[aria-disabled="true"]:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
 .icon-button {
   display: inline-flex;
   align-items: center;
@@ -1082,18 +1099,16 @@ input[type="file"]::file-selector-button {
   flex-direction: column;
   gap: 6px;
   margin: 0;
-  padding: 8px 12px 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fbfaf7;
+  padding: 0;
+  border: 0;
 }
 
 .sheet-options legend {
-  padding: 0 6px;
-  color: var(--ink-soft);
-  font-size: 11px;
+  padding: 0;
+  color: var(--ink);
+  font-size: 13px;
   font-weight: 800;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 

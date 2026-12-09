@@ -313,6 +313,9 @@ treatment.
 - **Primary:** Deep Pine fill, white text, 13px/650. One per view; Save is it.
 - **Secondary:** Paper fill, hairline border, Warm Charcoal text; hover darkens
   the border to Hairline Strong and the fill to Card Tint.
+- **Quiet:** transparent fill and border at rest for repeated row actions such
+  as the library's Add; hover reveals the hairline and a Wash fill. Label and
+  44px target stay unchanged.
 - **Danger:** Paper fill, Signal Rust text and a tinted rust hairline. In the
   app bar it gains a 2px border and 800 weight so Delete never reads as just
   another button in the group.

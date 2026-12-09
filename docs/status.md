@@ -251,6 +251,13 @@ commit as each change.
   is the only scroller. `print.css` resets `html`/`body` overflow in print so
   the locked frame can never clip paper. No Rust, model, IPC, storage, schema,
   backup-envelope, CSP, or fs change.
+- Quiet workspace actions: library-row Add buttons are borderless at rest
+  (hover restores the secondary fill, target and label unchanged), the Add-song
+  submit is secondary so the app-bar Save is the only filled pine control at
+  rest (the library inline editor keeps its own primary Save while open), the
+  preview Sheet fieldset is flattened with its legend raised to section-heading
+  weight, and the search placeholder shortens to "Search songs…". No Rust,
+  model, IPC, storage, schema, backup-envelope, CSP, or fs change.
 
 ## Still missing (per plan)
 

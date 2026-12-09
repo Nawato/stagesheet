@@ -2995,7 +2995,7 @@ function buildLibraryRow(song: Song): HTMLLIElement {
   }
 
   const actions = el("div", "song-item-actions");
-  const addButton = el("button", "btn btn-small btn-primary", "Add");
+  const addButton = el("button", "btn btn-small btn-quiet", "Add");
   addButton.type = "button";
   addButton.setAttribute("aria-label", `Add ${song.title} to the setlist`);
   addButton.addEventListener("click", () => addSongToSetlist(song));
