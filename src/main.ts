@@ -588,15 +588,23 @@ function bindEvents(): void {
   }
 
   window.addEventListener("keydown", (event) => {
+    const mod = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
     if (choiceDialogOpen) {
-      // The modal owns the keyboard; still swallow the app's save shortcut so
-      // it cannot reach the browser/background while a choice is pending.
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+      // The modal owns the keyboard; still swallow the app's save/print
+      // shortcuts so they cannot reach the browser/background while a choice
+      // is pending.
+      if (mod && (key === "s" || key === "p")) {
         event.preventDefault();
       }
       return;
     }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+    if (mod && key === "p") {
+      event.preventDefault();
+      void printCurrent();
+      return;
+    }
+    if (mod && key === "s") {
       event.preventDefault();
       // Inside a song editor, Ctrl/Cmd+S saves the song draft instead of the
       // setlist. The Add form gets the same treatment for consistency.

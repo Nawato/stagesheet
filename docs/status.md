@@ -267,6 +267,10 @@ commit as each change.
   lines, and the library meta takes tabular numerals. The documented Wash/Card Tint
   colors become `--wash`/`--card-tint` tokens, replacing near-match one-offs.
   No Rust, model, IPC, storage, schema, backup-envelope, CSP, or fs change.
+- Ctrl/Cmd+P runs the app's print path (`printCurrent`: dirty auto-save, fresh
+  sheet render, then the native print dialog) instead of the bare webview
+  shortcut; a pending choice dialog swallows it. No Rust, model, IPC, storage,
+  schema, backup-envelope, CSP, or fs change.
 
 ## Still missing (per plan)
 

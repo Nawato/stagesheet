@@ -503,3 +503,7 @@ WebView2/WKWebView when available):**
   2026-12-09: UX, frontend, end-user; applied divergent-artist and
   dangling-id resolution, live artist lookup after filing, and explicit input
   types; waived the library form density note.
+- 2026-12-09: Ctrl/Cmd+P now routes to `printCurrent` (dirty auto-save, fresh
+  sheet render, then the native print dialog) instead of the bare webview
+  shortcut that Feature 21 left untouched; a pending choice dialog swallows
+  it. No Rust, model, IPC, storage, schema, backup-envelope, CSP, or fs change.
