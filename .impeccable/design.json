@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T09:00:00Z",
+  "title": "Design System: StageSheet",
+  "extensions": {
+    "colorMeta": {
+      "pine": { "role": "primary", "displayName": "Deep Pine", "canonical": "#17564a", "tonalRamp": ["#00100b", "#0b3029", "#255147", "#427468", "#6c968c", "#97bab1", "#bfdcd4", "#ddf5ee"] },
+      "pine-deep": { "role": "primary", "displayName": "Pine Deep", "canonical": "#114238", "tonalRamp": ["#000f0b", "#132f28", "#2d4f47", "#4a7268", "#72958b", "#9cb8b0", "#c3dad4", "#e0f4ee"] },
+      "ink": { "role": "neutral", "displayName": "Warm Charcoal", "canonical": "#1c1b19", "tonalRamp": ["#0c0b0a", "#292927", "#484746", "#6a6967", "#8d8c8a", "#b2b1af", "#d5d4d3", "#efeeed"] },
+      "ink-soft": { "role": "neutral", "displayName": "Soft Charcoal", "canonical": "#625c52", "tonalRamp": ["#0d0b07", "#2c2823", "#4c473f", "#6e685f", "#908b83", "#b5b0aa", "#d7d4ce", "#f1eee9"] },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#ffffff", "tonalRamp": ["#0b0b0b", "#292929", "#484848", "#696969", "#8c8c8c", "#b1b1b1", "#d4d4d4", "#eeeeee"] },
+      "aged-paper": { "role": "neutral", "displayName": "Aged Paper", "canonical": "#f1eee7", "tonalRamp": ["#0c0b09", "#2a2925", "#494743", "#6b6963", "#8e8c87", "#b3b1ad", "#d5d4d1", "#efeeeb"] },
+      "canvas-deep": { "role": "neutral", "displayName": "Canvas Deep", "canonical": "#e7e2d7", "tonalRamp": ["#0d0b07", "#2b2923", "#4b4740", "#6c6960", "#8f8c84", "#b4b1aa", "#d6d4cf", "#f0eeea"] },
+      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "#d8d2c6", "tonalRamp": ["#0d0b07", "#2c2822", "#4b473f", "#6d685f", "#908c83", "#b4b1a9", "#d7d4ce", "#f1eee9"] },
+      "hairline-strong": { "role": "neutral", "displayName": "Hairline Strong", "canonical": "#b9b1a2", "tonalRamp": ["#0e0b06", "#2c2821", "#4c473d", "#6f685c", "#918b81", "#b5b0a7", "#d8d4cc", "#f1eee8"] },
+      "danger": { "role": "secondary", "displayName": "Signal Rust", "canonical": "#8f3527", "tonalRamp": ["#200000", "#49150d", "#742f24", "#9e4e40", "#be7669", "#de9f93", "#fac6bc", "#ffe3da"] },
+      "focus-blue": { "role": "secondary", "displayName": "Focus Blue", "canonical": "#0b63c5", "tonalRamp": ["#00062f", "#00255e", "#04458e", "#2467bd", "#568dd8", "#85b4f3", "#b1d7ff", "#d1f1ff"] },
+      "warning-tint": { "role": "secondary", "displayName": "Caution Amber", "canonical": "#fdf1d7", "tonalRamp": ["#0f0b04", "#2e281b", "#4f4736", "#716854", "#938b7a", "#b7b0a1", "#d9d4c7", "#f3eee4"] },
+      "warning-ink": { "role": "secondary", "displayName": "Caution Ink", "canonical": "#714700", "tonalRamp": ["#170700", "#3b2300", "#604013", "#87602f", "#a7855c", "#c9ac89", "#e8d0b4", "#ffebd4"] },
+      "success-ink": { "role": "secondary", "displayName": "Confirm Green", "canonical": "#145c3f", "tonalRamp": ["#001006", "#073120", "#21533c", "#3e765b", "#699880", "#94bca7", "#bdddcc", "#dbf6e7"] },
+      "wash": { "role": "neutral", "displayName": "Wash", "canonical": "#f6f4ef", "tonalRamp": ["#0c0b09", "#2a2926", "#494844", "#6a6965", "#8d8c89", "#b2b1ae", "#d5d4d2", "#efeeec"] },
+      "card-tint": { "role": "neutral", "displayName": "Card Tint", "canonical": "#fbfaf7", "tonalRamp": ["#0b0b0a", "#292927", "#484846", "#6a6967", "#8d8c8a", "#b1b1af", "#d5d4d3", "#efeeed"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display Serif", "purpose": "Landing and dialog headings only; 30px minimum." },
+      "headline": { "displayName": "Brand Serif", "purpose": "The StageSheet wordmark in the app bar." },
+      "title": { "displayName": "Section Title", "purpose": "In-pane headings such as Running order." },
+      "body": { "displayName": "UI Body", "purpose": "Controls, list text, and prose." },
+      "label": { "displayName": "Micro Label", "purpose": "Field labels, legends, badges; uppercase and tracked." },
+      "button": { "displayName": "Button", "purpose": "All button labels at 650 weight." },
+      "sheet": { "displayName": "Sheet Body", "purpose": "The printable A4 table in Helvetica." },
+      "sheet-title": { "displayName": "Sheet Title", "purpose": "The setlist name on paper." }
+    },
+    "shadows": [
+      { "name": "pane-edge", "value": "0 1px 2px rgb(28 27 25 / 0.04)", "purpose": "Resting workspace pane; reads as an edge, not a lift." },
+      { "name": "paper-lift", "value": "0 18px 44px rgb(28 27 25 / 0.18), 0 2px 6px rgb(28 27 25 / 0.12)", "purpose": "The A4 sheet in the preview and its page frames." },
+      { "name": "menu", "value": "0 12px 28px rgb(28 27 25 / 0.16)", "purpose": "The export popover." },
+      { "name": "dialog", "value": "0 18px 60px rgb(0 0 0 / 0.25)", "purpose": "Landing and choice dialogs over the 45% warm scrim." },
+      { "name": "drop-ring", "value": "0 0 0 2px rgb(23 86 74 / 0.16)", "purpose": "Drag target and inline-edit focus." }
+    ],
+    "motion": [
+      { "name": "state-change", "value": "120ms ease", "purpose": "Button background, border, and text colour transitions." },
+      { "name": "dialog-in", "value": "140ms ease-out", "purpose": "Choice dialog fades in while rising 6px." },
+      { "name": "overlay-in", "value": "120ms ease-out", "purpose": "Scrim fade for the choice dialog." },
+      { "name": "press", "value": "transform 1px", "purpose": "Buttons shift down 1px on :active." },
+      { "name": "reduced-motion", "value": "0.01ms", "purpose": "Global prefers-reduced-motion override for transitions and animations." }
+    ],
+    "breakpoints": [
+      { "name": "lg", "value": "1240px", "note": "Three columns drop to two; preview spans full width." },
+      { "name": "md", "value": "820px", "note": "Everything stacks; app bar groups stack with a top divider." },
+      { "name": "sm", "value": "520px", "note": "Setlist rows move actions below the title." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single committing action on a view, e.g. Save or Add song.",
+      "html": "<button class='ds-btn ds-btn-primary'>Save</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #d8d2c6; border-radius: 999px; background: #ffffff; color: #1c1b19; font: 650 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-btn:hover { border-color: #b9b1a2; background: #fbfaf7; } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; } .ds-btn-primary { border-color: #17564a; background: #17564a; color: #ffffff; } .ds-btn-primary:hover { border-color: #114238; background: #114238; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default action: paper fill, hairline border, warm charcoal text.",
+      "html": "<button class='ds-btn-secondary'>Duplicate</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #d8d2c6; border-radius: 999px; background: #ffffff; color: #1c1b19; font: 650 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-btn-secondary:hover { border-color: #b9b1a2; background: #fbfaf7; } .ds-btn-secondary:active { transform: translateY(1px); } .ds-btn-secondary:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive action; rust text and a tinted rust hairline, never a filled block.",
+      "html": "<button class='ds-btn-danger'>Delete</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid #e2cbc5; border-radius: 999px; background: #ffffff; color: #8f3527; font: 650 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; } .ds-btn-danger:hover { border-color: #c99d92; background: #fff7f5; } .ds-btn-danger:active { transform: translateY(1px); } .ds-btn-danger:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": "icon-button",
+      "description": "44px circular row action; transparent until hover.",
+      "html": "<button class='ds-icon-btn' aria-label='Edit song'>✎</button>",
+      "css": ".ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #625c52; font-size: 17px; line-height: 1; cursor: pointer; } .ds-icon-btn:hover { border-color: #d8d2c6; background: #f7f5ef; color: #1c1b19; } .ds-icon-btn:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "text-field",
+      "description": "Labeled control: 11px uppercase tracked label above a 44px paper input.",
+      "html": "<label class='ds-field'><span class='ds-field-label'>Venue</span><input class='ds-input' value='Matrix, Bochum' /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; } .ds-field-label { color: #625c52; font: 700 11px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; } .ds-input { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #d8d2c6; border-radius: 7px; background: #ffffff; color: #1c1b19; font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; } .ds-input:hover { border-color: #b9b1a2; } .ds-input:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "chip",
+      "refersTo": "segmented",
+      "description": "Pill track for mutually exclusive modes; the checked segment is a pine pill.",
+      "html": "<div class='ds-segmented' role='radiogroup' aria-label='Page layout'><label class='ds-seg'><input type='radio' name='ds-page-mode' checked /><span>Single</span></label><label class='ds-seg'><input type='radio' name='ds-page-mode' /><span>Multiple</span></label></div>",
+      "css": ".ds-segmented { display: inline-flex; padding: 3px; border: 1px solid #d8d2c6; border-radius: 999px; background: #f6f4ef; } .ds-seg { position: relative; } .ds-seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .ds-seg span { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 13px; border-radius: 999px; color: #1c1b19; font: 650 12px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; } .ds-seg input:checked + span { background: #17564a; color: #ffffff; } .ds-seg input:focus-visible + span { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+    },
+    {
+      "name": "Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Count or state pill; aged-paper fill with tabular numerals.",
+      "html": "<span class='ds-badge'>14</span> <span class='ds-badge ds-badge-warn'>Unsaved changes</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; min-height: 24px; padding: 2px 9px; border-radius: 999px; background: #f1eee7; color: #625c52; font: 700 12px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-badge-warn { background: #fdf1d7; color: #714700; }"
+    },
+    {
+      "name": "Pane",
+      "kind": "card",
+      "refersTo": "pane",
+      "description": "Workspace card: white on aged paper, hairline border, near-invisible ambient edge.",
+      "html": "<section class='ds-pane'><h2 class='ds-pane-title'>Song library</h2><p class='ds-pane-body'>Search, sort, and edit the reusable repertoire for this act.</p></section>",
+      "css": ".ds-pane { padding: 16px; border: 1px solid #d8d2c6; border-radius: 16px; background: #ffffff; box-shadow: 0 1px 2px rgb(28 27 25 / 0.04); } .ds-pane-title { margin: 0 0 12px; color: #1c1b19; font: 800 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; } .ds-pane-body { margin: 0; color: #625c52; font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }"
+    },
+    {
+      "name": "Library Row",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Song in the library: tinted card, 650 title, 12px key · tuning · BPM · duration meta.",
+      "html": "<div class='ds-song-row'><div class='ds-song-info'><span class='ds-song-title'>Alles was bleibt</span><span class='ds-song-meta'>Am · E Std · 132 BPM · 4:12</span></div><button class='ds-icon-btn' aria-label='Add to setlist'>+</button></div>",
+      "css": ".ds-song-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid #d8d2c6; border-radius: 10px; background: #fdfcf9; } .ds-song-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .ds-song-title { overflow: hidden; color: #1c1b19; font: 650 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; text-overflow: ellipsis; white-space: nowrap; } .ds-song-meta { color: #625c52; font: 400 12px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-variant-numeric: tabular-nums; } .ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #625c52; font-size: 17px; cursor: pointer; } .ds-icon-btn:hover { border-color: #d8d2c6; background: #f7f5ef; color: #1c1b19; }"
+    },
+    {
+      "name": "Printable Sheet Header",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "The signature paper artifact: black on white, centered kicker and title, rules above and below the column labels.",
+      "html": "<div class='ds-sheet'><div class='ds-sheet-brand'><p class='ds-sheet-kicker'>Setlist</p><h2 class='ds-sheet-title'>Release Show</h2><p class='ds-sheet-meta'>Matrix, Bochum  ·  12 Dec 2026</p></div><div class='ds-sheet-cols'><span>#</span><span>Song</span><span>Key</span><span>BPM</span><span>Duration</span></div><div class='ds-sheet-row'><span>1</span><span class='ds-sheet-song'>Alles was bleibt<em>Count-in from the hi-hat</em></span><span>Am</span><span>132</span><span>4:12</span></div></div>",
+      "css": ".ds-sheet { box-sizing: border-box; width: 100%; max-width: 540px; padding: 32px 28px; background: #ffffff; color: #000000; font: 400 12pt/1.3 'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', sans-serif; } .ds-sheet-brand { text-align: center; } .ds-sheet-kicker { margin: 0 0 8px; font-size: 8.5pt; font-weight: 700; letter-spacing: 0.28em; text-transform: uppercase; } .ds-sheet-title { margin: 0; font-size: 24pt; font-weight: 700; letter-spacing: -0.01em; line-height: 1.05; } .ds-sheet-meta { margin: 10px 0 0; font-size: 11.5pt; } .ds-sheet-cols, .ds-sheet-row { display: grid; grid-template-columns: 28px 1fr 52px 44px 64px; gap: 0 8px; align-items: baseline; } .ds-sheet-cols { margin-top: 22px; padding: 9px 0; border-top: 1.2pt solid #000; border-bottom: 0.8pt solid #000; font-size: 9pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; } .ds-sheet-cols span:nth-child(n + 3), .ds-sheet-row span:nth-child(n + 3) { text-align: right; font-variant-numeric: tabular-nums; } .ds-sheet-row { padding: 10px 0; border-bottom: 0.4pt solid #bdbdbd; font-size: 13pt; } .ds-sheet-row span:first-child { font-weight: 700; } .ds-sheet-song { font-size: 13.5pt; font-weight: 650; line-height: 1.2; } .ds-sheet-song em { display: block; margin-top: 2px; font-size: 9.5pt; font-style: italic; font-weight: 400; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Rehearsal Room",
+    "overview": "StageSheet looks like the table in a rehearsal room: a warm, slightly aged surface, white sheets of paper laid on it, and one good pen. Nothing on screen performs. The workspace is a place where a band member does a job — keep the library, build the running order, check the runtime — and the visual system earns trust by being quiet, precise, and legible at arm's length.\n\nThe world is paper, not stage. Chrome sits on aged paper (#f1eee7), controls are white cards with hairline warm borders, and the single saturated colour is a deep pine green that marks only the primary action and the current selection. Depth is conveyed by hairlines and by the paper itself lifting off the desk — never by decorative shadow. The one place the system turns fully black on white is the printable A4 sheet, which is deliberately outside the world: no tint, no radius, no chrome.\n\nTwo voices do all the talking: a book serif (Iowan Old Style / Palatino) for the moments where the product speaks in its own voice — the brand, the artist dialog — and a system sans for every control. Offline is a hard constraint, so there are no webfonts; the serif is whatever the machine already owns.",
+    "keyCharacteristics": [
+      "Warm paper neutrals with a single deep-pine accent.",
+      "Flat surfaces, 1px warm hairlines, shadow reserved for real lift.",
+      "Serif display voice, sans control voice, Helvetica paper voice.",
+      "Pill-shaped actions; 7px fields; 12–16px cards; square paper.",
+      "44px targets and a visible 3px focus ring everywhere.",
+      "Tabular numerals for every time, tempo, count, and date."
+    ],
+    "rules": [
+      { "name": "The Ink-on-Paper Rule", "body": "UI chrome is warm; the sheet is not. #setlist-sheet and every paginated frame are pure black on pure white, with no tint, radius, shadow, or theme. If a screen-side idea would make the paper prettier, it loses.", "section": "colors" },
+      { "name": "The One Green Rule", "body": "Deep Pine covers at most a few percent of any screen: one filled primary button, one selected segment, the mark. Its rarity is what makes it read as \"this is the action.\"", "section": "colors" },
+      { "name": "The Two Voices Rule", "body": "The serif never appears below 26px and never inside a control, button, or field. If a heading is part of operating the app, it is sans and uppercase.", "section": "typography" },
+      { "name": "The Tabular Rule", "body": "Every duration, BPM, count, date, and total uses font-variant-numeric: tabular-nums, so columns line up and numbers do not jitter while editing.", "section": "typography" },
+      { "name": "The Paper Lifts Rule", "body": "Shadow means \"this is a separate sheet of paper.\" If a surface is part of the desk, it gets a hairline, not a shadow.", "section": "elevation" },
+      { "name": "The Square Sheet Rule", "body": "Nothing inside the printable sheet is rounded, tinted, or shadowed. Its geometry is A4 and its ink is black; that is the whole treatment.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do keep #setlist-sheet and every page frame at #000 on #fff, with color-scheme: light and no tint, radius, or shadow.",
+      "Do hold every interactive target to 44px and show the 3px blue focus ring at 2px offset.",
+      "Do use the serif only at 26px or larger, and only for the brand and dialog headings.",
+      "Do set numbers, durations, and dates in tabular numerals.",
+      "Do separate surfaces with 1px hairlines and use shadow only for paper, menus, and dialogs.",
+      "Do keep Deep Pine on the primary action, the current selection, and the mark — and nowhere else."
+    ],
+    "donts": [
+      "Don't give the sheet a dark-stage theme, a tint, or a coloured row state, even in the on-screen preview.",
+      "Don't drift toward a DAW or spreadsheet: no dense icon toolbars, no cell-grid backgrounds, no colour-coded rows.",
+      "Don't use pure #000 in the UI chrome; chrome text is Warm Charcoal.",
+      "Don't add a dark theme or a prefers-color-scheme variant; the interface is light-only and declares color-scheme: light.",
+      "Don't add webfonts or network-loaded assets — the app is offline.",
+      "Don't round, border, or shadow the paper.",
+      "Don't use shadow as decoration on resting workspace surfaces."
+    ]
+  }
+}
