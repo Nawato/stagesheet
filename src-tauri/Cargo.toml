@@ -1,6 +1,6 @@
 [package]
 name = "stagesheet"
-version = "0.3.2"
+version = "0.4.0"
 description = "Print-ready A4 setlists for live performers"
 license = "MIT"
 authors = ["Nawato"]
