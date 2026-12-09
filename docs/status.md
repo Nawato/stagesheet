@@ -258,6 +258,15 @@ commit as each change.
   preview Sheet fieldset is flattened with its legend raised to section-heading
   weight, and the search placeholder shortens to "Search songs…". No Rust,
   model, IPC, storage, schema, backup-envelope, CSP, or fs change.
+- Workspace polish: untyped text inputs (song add form, setlist title/venue,
+  artist name fields) join the 44px field style through `input:not([type])`
+  instead of rendering at the 26px UA default (explicit `type="text"` added at
+  the creation sites); the library and running-order metadata drop the artist
+  only when it repeats the active scope or filed setlist artist, so legacy
+  unfiled and divergent guest rows keep it, ending the truncated and wrapped
+  lines, and the library meta takes tabular numerals. The documented Wash/Card Tint
+  colors become `--wash`/`--card-tint` tokens, replacing near-match one-offs.
+  No Rust, model, IPC, storage, schema, backup-envelope, CSP, or fs change.
 
 ## Still missing (per plan)
 

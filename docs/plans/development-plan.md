@@ -491,3 +491,15 @@ WebView2/WKWebView when available):**
   change. Reviewed 2026-12-09: UX (trimmed round, styling-only diff); applied
   hover/disabled and legend fixes; waived the inline-editor primary as
   per-form intent.
+- 2026-12-09: workspace polish shipped. `input:not([type])` joins the 44px
+  field selector, and the creation sites now set `type="text"`, so the song
+  form, setlist title/venue, and artist name inputs stop rendering at the 26px
+  UA default. The library and running-order metadata drop the artist only when
+  it repeats the active scope or filed setlist artist; legacy unfiled and
+  divergent guest rows keep it, so long meta lines no longer truncate or wrap.
+  The library meta gains tabular numerals, and the documented Wash/Card Tint
+  values become CSS tokens, replacing near-match hover/fill one-offs. No Rust,
+  model, IPC, storage, schema, backup-envelope, CSP, or fs change. Reviewed
+  2026-12-09: UX, frontend, end-user; applied divergent-artist and
+  dangling-id resolution, live artist lookup after filing, and explicit input
+  types; waived the library form density note.

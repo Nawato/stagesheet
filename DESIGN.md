@@ -324,7 +324,7 @@ treatment.
   keeps `aria-disabled` focusable when the reason must be announced.
 - **Small:** same 44px target, 13px padding, 12.5px text.
 - **Icon button:** 44×44 circle, transparent until hover, then hairline border
-  and Card Tint fill.
+  and Wash fill.
 
 ### Segmented control
 A pill track (`{colors.wash}`) with 3px padding; the checked segment becomes a
@@ -355,7 +355,9 @@ tabular. The warning variant uses Caution Amber for the unsaved-changes state.
 
 ### Library and setlist rows
 Library rows are 10px-radius cards on Card Tint with the title at 650 and a
-12px metadata line (key · tuning · BPM · duration). Setlist rows are a
+12px tabular metadata line (key · tuning · BPM · duration). The active scope
+or filed setlist already names the artist, so the line repeats it only when
+the row resolves to a different — legacy or guest — artist. Setlist rows are a
 `26px / 1fr / auto` grid: number and drag grip, then title and meta, then
 icon actions. Break rows switch to a dashed border on a warmer fill, so a break
 reads as a gap in the running order rather than a song.

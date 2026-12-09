@@ -2724,6 +2724,7 @@ async function fileCurrentSetlist(artistId: string): Promise<void> {
   markDirty();
   const saved = await saveCurrent();
   if (!saved || !current) {
+    renderItems();
     renderFileUnder();
     return;
   }
@@ -2983,8 +2984,12 @@ function buildLibraryRow(song: Song): HTMLLIElement {
   const info = el("div", "song-info");
   info.append(el("span", "song-item-title", song.title));
 
+  // The scope names the artist, so the metadata only names a row that
+  // resolves to a different (legacy or guest) artist.
+  const scopeName = activeScopeArtist()?.name.trim().toLocaleLowerCase();
+  const artistName = resolveArtistName(song, artists);
   const metaParts = [
-    resolveArtistName(song, artists),
+    artistName && artistName.toLocaleLowerCase() !== scopeName ? artistName : null,
     song.key?.trim(),
     song.tuning?.trim(),
     song.bpm ? `${song.bpm} BPM` : null,
@@ -3138,9 +3143,17 @@ function buildSongItem(song: Song, index: number, songNumber: number): HTMLLIEle
   heading.append(titleNode, metaNode);
   main.append(heading);
 
+  // The setlist header names its artist, so the row repeats it only when the
+  // item resolves to a different (legacy or guest) artist. Resolve live: filing
+  // the setlist can change `current` after the row is built.
   const refreshMeta = (): void => {
+    const itemArtist = resolveArtistName(song, artists).trim();
+    const setlistArtist = findArtistById(artists, normalizeArtistId(current?.artist_id));
+    const repeatsSetlist =
+      itemArtist !== "" &&
+      itemArtist.toLocaleLowerCase() === setlistArtist?.name.trim().toLocaleLowerCase();
     const parts = [
-      song.artist?.trim(),
+      repeatsSetlist ? null : itemArtist || null,
       song.key?.trim(),
       song.tuning?.trim(),
       song.bpm ? `${song.bpm} BPM` : null,
@@ -6270,6 +6283,7 @@ function buildLandingArtistEditForm(artist: Artist): HTMLFormElement {
   nameField.htmlFor = "artist-edit-name";
   const nameText = el("span", "field-label", "Name");
   const nameInput = document.createElement("input");
+  nameInput.type = "text";
   nameInput.id = "artist-edit-name";
   nameInput.required = true;
   nameInput.autocomplete = "off";
@@ -6373,6 +6387,7 @@ function buildLandingCreateForm(): HTMLFormElement {
   nameLabel.className = "field";
   const nameText = el("span", "field-label", "Name");
   const nameInput = document.createElement("input");
+  nameInput.type = "text";
   nameInput.id = nameId;
   nameInput.required = true;
   nameInput.autocomplete = "off";

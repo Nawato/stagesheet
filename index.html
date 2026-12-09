@@ -108,7 +108,7 @@
             <h3>Add to library</h3>
             <div class="field">
               <label for="new-song-title">Title</label>
-              <input id="new-song-title" required autocomplete="off" />
+              <input id="new-song-title" type="text" required autocomplete="off" />
             </div>
             <div class="field" id="new-song-artist-field">
               <label for="new-song-artist">Artist</label>
@@ -119,12 +119,19 @@
             <div class="field-row">
               <div class="field field-narrow">
                 <label for="new-song-key">Key</label>
-                <input id="new-song-key" placeholder="Em" maxlength="12" autocomplete="off" />
+                <input
+                  id="new-song-key"
+                  type="text"
+                  placeholder="Em"
+                  maxlength="12"
+                  autocomplete="off"
+                />
               </div>
               <div class="field">
                 <label for="new-song-tuning">Tuning</label>
                 <input
                   id="new-song-tuning"
+                  type="text"
                   placeholder="E Std"
                   maxlength="24"
                   autocomplete="off"
@@ -138,13 +145,19 @@
               </div>
               <div class="field">
                 <label for="new-song-duration">Duration</label>
-                <input id="new-song-duration" placeholder="4:30" inputmode="numeric" />
+                <input
+                  id="new-song-duration"
+                  type="text"
+                  placeholder="4:30"
+                  inputmode="numeric"
+                />
               </div>
             </div>
             <div class="field">
               <label for="new-song-notes">Comment</label>
               <input
                 id="new-song-notes"
+                type="text"
                 placeholder="Count-in, capo, cue…"
                 maxlength="140"
                 autocomplete="off"
@@ -163,12 +176,22 @@
           <div class="setlist-meta">
             <div class="field">
               <label for="setlist-title">Title</label>
-              <input id="setlist-title" placeholder="Release Show" autocomplete="off" />
+              <input
+                id="setlist-title"
+                type="text"
+                placeholder="Release Show"
+                autocomplete="off"
+              />
             </div>
             <div class="field-row">
               <div class="field">
                 <label for="setlist-venue">Venue</label>
-                <input id="setlist-venue" placeholder="Matrix, Bochum" autocomplete="off" />
+                <input
+                  id="setlist-venue"
+                  type="text"
+                  placeholder="Matrix, Bochum"
+                  autocomplete="off"
+                />
               </div>
               <div class="field field-date">
                 <label for="setlist-date">Date</label>

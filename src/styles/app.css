@@ -8,6 +8,8 @@
   --paper: #ffffff;
   --canvas: #f1eee7;
   --canvas-deep: #e7e2d7;
+  --wash: #f6f4ef;
+  --card-tint: #fbfaf7;
   --line: #d8d2c6;
   --line-strong: #b9b1a2;
   --accent: #17564a;
@@ -70,6 +72,7 @@ textarea {
 }
 
 input[type="text"],
+input:not([type]),
 input[type="search"],
 input[type="number"],
 input[type="date"],
@@ -83,6 +86,7 @@ select {
 }
 
 input[type="text"]:hover,
+input:not([type]):hover,
 input[type="search"]:hover,
 input[type="number"]:hover,
 input[type="date"]:hover,
@@ -349,7 +353,7 @@ input[type="file"]::file-selector-button {
 
 .btn:hover {
   border-color: var(--line-strong);
-  background: #fbfaf7;
+  background: var(--card-tint);
 }
 
 .btn:active {
@@ -413,7 +417,7 @@ input[type="file"]::file-selector-button {
 }
 
 .btn-quiet:hover {
-  background: #f6f4ef;
+  background: var(--wash);
 }
 
 .btn-quiet:disabled:hover,
@@ -440,7 +444,7 @@ input[type="file"]::file-selector-button {
 
 .icon-button:hover {
   border-color: var(--line);
-  background: #f7f5ef;
+  background: var(--wash);
   color: var(--ink);
 }
 
@@ -525,7 +529,7 @@ input[type="file"]::file-selector-button {
   padding: 6px 6px 6px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fdfcf9;
+  background: var(--card-tint);
 }
 
 .song-info {
@@ -547,6 +551,7 @@ input[type="file"]::file-selector-button {
   overflow: hidden;
   color: var(--ink-soft);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -667,7 +672,7 @@ input[type="file"]::file-selector-button {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fbfaf7;
+  background: var(--card-tint);
 }
 
 .artist-logo-preview-img {
@@ -923,7 +928,7 @@ input[type="file"]::file-selector-button {
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: #f6f4ef;
+  background: var(--wash);
 }
 
 .segmented label {
@@ -1080,7 +1085,7 @@ input[type="file"]::file-selector-button {
 }
 
 .export-menu-item:hover {
-  background: #f6f4ef;
+  background: var(--wash);
 }
 
 .export-menu-item:disabled {
@@ -1973,7 +1978,7 @@ input[type="file"]::file-selector-button {
 
 .landing-artist:hover {
   border-color: var(--line-strong);
-  background: #fbfaf7;
+  background: var(--card-tint);
 }
 
 .landing-artist-info {
