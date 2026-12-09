@@ -18,6 +18,12 @@
     background: #fff !important;
   }
 
+  /* The desktop frame locks body scroll; paper output must never clip. */
+  html,
+  body {
+    overflow: visible !important;
+  }
+
   body * {
     visibility: hidden;
   }

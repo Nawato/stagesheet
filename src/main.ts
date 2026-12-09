@@ -336,12 +336,12 @@ const previewMeta = byId<HTMLParagraphElement>("preview-meta");
 const landingOverlay = byId<HTMLDivElement>("landing-overlay");
 const landingCard = byId<HTMLDivElement>("landing-card");
 
-/** Editor "Page layout" radios: Single (default) or Multiple. */
+/** Editor "Pages" radios: Single (default) or Multiple. */
 const pageModeRadios = Array.from(
   document.querySelectorAll<HTMLInputElement>('input[name="page-mode"]'),
 );
 
-/** Editor "Sheet columns" checkboxes, in display order. */
+/** Editor sheet column checkboxes, in display order. */
 const sheetOptionInputs: Array<[keyof SheetOptions, HTMLInputElement]> = [
   ["show_key", byId<HTMLInputElement>("sheet-option-key")],
   ["show_tuning", byId<HTMLInputElement>("sheet-option-tuning")],
@@ -2894,14 +2894,7 @@ function renderLibrary(): void {
     compareLibrarySongs(left, right, songSort),
   );
 
-  // The inline editor is taller than the normal list cap; let the library pane
-  // scroll instead of nesting the editor in a 340px scroller while it is open.
   reconcileLibraryEditor(ordered);
-  const editor = libraryEditor;
-  songListEl.classList.toggle(
-    "has-editor",
-    editor !== null && ordered.some((song) => song.id === editor.songId),
-  );
 
   // The badge counts the active scope, not the whole library: totals live on
   // the landing page.

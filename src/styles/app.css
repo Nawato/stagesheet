@@ -494,15 +494,9 @@ input[type="file"]::file-selector-button {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 340px;
   margin: 0 0 14px;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
-}
-
-.song-list.has-editor {
-  max-height: none;
 }
 
 .song-item {
@@ -967,8 +961,6 @@ input[type="file"]::file-selector-button {
    ------------------------------------------------------------------------- */
 
 .preview-pane {
-  position: sticky;
-  top: 132px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -977,34 +969,39 @@ input[type="file"]::file-selector-button {
 .preview-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 2px 12px;
 }
 
 .preview-toolbar h2 {
-  margin: 0;
+  margin: 0 auto 0 0;
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
-.preview-toolbar p {
-  margin: 3px 0 0;
+/* State and guidance share one quiet line under the toolbar, so the paper
+   starts as close to the heading as the controls allow. */
+.preview-notes {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+.preview-notes p {
+  margin: 0;
   color: var(--ink-soft);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.preview-guidance {
-  color: var(--ink-soft);
-  font-size: 12px;
-}
-
 /* Below ~70% auto-fit the single-A4 cap gets hard to read on stage; point at
    multiple-page mode instead of leaving a silently clipped page. */
-.preview-toolbar p.is-hint {
+.preview-notes p.is-hint {
   color: var(--warn-ink);
   font-weight: 650;
 }
@@ -1083,9 +1080,9 @@ input[type="file"]::file-selector-button {
 .sheet-options {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
   margin: 0;
-  padding: 8px 12px 4px;
+  padding: 8px 12px 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #fbfaf7;
@@ -1100,18 +1097,34 @@ input[type="file"]::file-selector-button {
   text-transform: uppercase;
 }
 
+.sheet-options-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.page-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheet-options-label {
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .sheet-options-list {
   display: flex;
   flex-wrap: wrap;
   gap: 0 14px;
 }
 
-.page-mode .segmented {
-  align-self: flex-start;
-}
-
 .sheet-options-hint {
-  margin: 0 0 4px;
+  margin: 0;
   color: var(--ink-soft);
   font-size: 12px;
 }
@@ -1121,7 +1134,6 @@ input[type="file"]::file-selector-button {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  max-height: calc(100vh - 232px);
   min-height: 280px;
   padding: 20px;
   overflow: auto;
@@ -1601,13 +1613,56 @@ input[type="file"]::file-selector-button {
    Responsive
    ------------------------------------------------------------------------- */
 
+/* The three-column workspace fills the window: each column owns its scroll,
+   so the page never scrolls and the sheet tray keeps its own scrollbar under a
+   still toolbar. Below this width the columns stack and the page scrolls. */
+@media (min-width: 1241px) {
+  body {
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .app-shell {
+    height: 100vh;
+  }
+
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .pane {
+    height: 100%;
+  }
+
+  .library-pane,
+  .editor-pane {
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  .preview-pane {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  /* The tray takes whatever height the toolbar and sheet options leave, and
+     scrolls the A4 frame itself. */
+  .sheet-scroll {
+    flex: 1 1 0;
+    min-height: 140px;
+    max-height: none;
+  }
+}
+
 @media (max-width: 1240px) {
   .workspace {
     grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
   }
 
   .preview-pane {
-    position: static;
     grid-column: 1 / -1;
   }
 

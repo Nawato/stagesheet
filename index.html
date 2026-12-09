@@ -251,11 +251,7 @@
 
         <section class="pane preview-pane" aria-labelledby="preview-heading">
           <div class="preview-toolbar">
-            <div>
-              <h2 id="preview-heading">Print preview</h2>
-              <p id="preview-meta">A4 · 210 × 297 mm · black on white</p>
-              <p class="preview-guidance">Print is the sharpest paper copy; Export saves a PDF/PNG file</p>
-            </div>
+            <h2 id="preview-heading">Print preview</h2>
             <div class="preview-tools">
               <div class="preview-actions" role="group" aria-label="Print and export">
                 <button
@@ -310,56 +306,77 @@
                 Open after export
               </label>
             </div>
+            <div class="preview-notes">
+              <p id="preview-meta">A4 · 210 × 297 mm · black on white</p>
+              <p>Print is the sharpest paper copy; Export saves a PDF/PNG file</p>
+            </div>
           </div>
 
-          <fieldset class="sheet-options page-mode" aria-describedby="page-mode-hint">
-            <legend>Page layout</legend>
-            <div class="segmented" role="radiogroup" aria-label="Page layout">
-              <label>
-                <input type="radio" name="page-mode" value="Single" checked />
-                <span>Single</span>
-              </label>
-              <label>
-                <input type="radio" name="page-mode" value="Multiple" />
-                <span>Multiple</span>
-              </label>
+          <fieldset class="sheet-options" aria-describedby="sheet-options-hint">
+            <legend>Sheet</legend>
+            <div class="sheet-options-controls">
+              <div class="page-mode">
+                <span class="sheet-options-label" id="page-mode-label">Pages</span>
+                <div
+                  class="segmented"
+                  role="radiogroup"
+                  aria-labelledby="page-mode-label"
+                  aria-describedby="page-mode-hint"
+                >
+                  <label>
+                    <input type="radio" name="page-mode" value="Single" checked />
+                    <span>Single</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="page-mode" value="Multiple" />
+                    <span>Multiple</span>
+                  </label>
+                </div>
+              </div>
+              <span class="sheet-options-label" id="sheet-columns-label">Columns</span>
+              <div
+                class="sheet-options-list"
+                role="group"
+                aria-labelledby="sheet-columns-label"
+              >
+                <label class="check">
+                  <input id="sheet-option-key" type="checkbox" checked />
+                  Key
+                </label>
+                <label class="check">
+                  <input id="sheet-option-tuning" type="checkbox" checked />
+                  Tuning
+                </label>
+                <label class="check">
+                  <input id="sheet-option-tempo" type="checkbox" checked />
+                  Tempo (BPM)
+                </label>
+                <label class="check">
+                  <input id="sheet-option-duration" type="checkbox" checked />
+                  Duration
+                </label>
+                <label class="check">
+                  <input id="sheet-option-comment" type="checkbox" checked />
+                  Comment
+                </label>
+              </div>
             </div>
             <p id="page-mode-hint" class="sheet-options-hint">
               Single shrinks the type to fit one A4 page (minimum 50%). Multiple flows onto
               as many A4 pages as needed.
             </p>
-          </fieldset>
-
-          <fieldset class="sheet-options" aria-describedby="sheet-options-hint">
-            <legend>Sheet columns</legend>
-            <div class="sheet-options-list">
-              <label class="check">
-                <input id="sheet-option-key" type="checkbox" checked />
-                Key
-              </label>
-              <label class="check">
-                <input id="sheet-option-tuning" type="checkbox" checked />
-                Tuning
-              </label>
-              <label class="check">
-                <input id="sheet-option-tempo" type="checkbox" checked />
-                Tempo (BPM)
-              </label>
-              <label class="check">
-                <input id="sheet-option-duration" type="checkbox" checked />
-                Duration
-              </label>
-              <label class="check">
-                <input id="sheet-option-comment" type="checkbox" checked />
-                Comment
-              </label>
-            </div>
             <p id="sheet-options-hint" class="sheet-options-hint">
               Title, venue, date, and song titles always print.
             </p>
           </fieldset>
 
-          <div id="sheet-scroll" class="sheet-scroll">
+          <div
+            id="sheet-scroll"
+            class="sheet-scroll"
+            role="region"
+            aria-label="Setlist sheet preview"
+            tabindex="0"
+          >
             <div id="sheet-frame" class="sheet-frame">
               <div
                 id="setlist-sheet"

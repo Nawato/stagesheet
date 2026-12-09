@@ -71,7 +71,7 @@ commit as each change.
   the status. The library Artist filter, the
   lock chrome, and the per-setlist Artist select are retired; the summary
   keeps the non-matching count without the `· artist` suffix.
-- Per-setlist "Sheet columns" toggles for Key, Tuning, Tempo (BPM), Duration, and
+- Per-setlist sheet column toggles for Key, Tuning, Tempo (BPM), Duration, and
   Comment, persisted with the setlist and applied to preview, print, and
   export. Column widths are per-combination presets summing to 100% with the
   `<colgroup>` as the only width source, so the header stays aligned with the
@@ -241,6 +241,16 @@ commit as each change.
   `pendingLogoRemovals`, keeps geometry, and saves through the normal setlist
   Save; `setlistLogoBusy` blocks Remove/Reset during a logo import. Desktop QA
   pending.
+- Desktop workspace frame: at 1241px and wider the three columns fill the
+  window height and each scrolls independently (body locked, preview tray
+  scrolls the A4 frame); below that the page scrolls as before. The preview
+  toolbar collapses to one row over a status/guidance line, and the old Page
+  layout / Sheet columns fieldsets merge into one **Sheet** strip (a Pages
+  segmented control plus a Columns group) keeping the same control ids and
+  hint text. The library list drops its inner 340px scroll cap, so the library pane
+  is the only scroller. `print.css` resets `html`/`body` overflow in print so
+  the locked frame can never clip paper. No Rust, model, IPC, storage, schema,
+  backup-envelope, CSP, or fs change.
 
 ## Still missing (per plan)
 

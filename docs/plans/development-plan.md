@@ -470,3 +470,14 @@ WebView2/WKWebView when available):**
   optional comment. Preview, frames, native print, and PDF/PNG export share the
   path. `Song.artist`/`artist_id` stay library/backup data. No Rust, model,
   IPC, storage, schema, backup-envelope, CSP, or fs change.
+- 2026-12-09: desktop workspace frame and preview compaction shipped. At
+  1241px and wider the columns fill the window height and scroll independently
+  (body locked; the preview tray scrolls the A4 frame), and the preview toolbar
+  collapses to one row over a status/guidance line. Page layout + Sheet columns
+  merge into one Sheet strip (Pages + Columns groups) with the same control ids
+  and hint text; the library list drops its inner 340px scroll cap. `print.css`
+  resets `html`/`body` overflow in print so the locked frame cannot clip paper.
+  No Rust, model, IPC, storage, schema, backup-envelope, CSP, or fs change.
+  Reviewed 2026-12-09: UX, frontend, architect, end-user; applied tray keyboard
+  access, fieldset labelling, and the double-scroll fixes; waived export-focus
+  return, scroll affordance, and status-height fallback.

@@ -252,19 +252,24 @@ jitter while editing.
 
 A three-column workspace on aged paper: a 250–280px library, a 360–440px
 setlist editor, and a flexible preview, separated by 16px gaps inside 20px page
-padding. Panes are independent scroll regions capped at
-`calc(100vh - 148px)`; the preview column is sticky at 132px from the top so the
-sheet stays in view while the editor scrolls.
+padding. At 1241px and wider the workspace fills the window height once the app
+bar and status line are placed: each column is an independent scroll region and
+the page itself never scrolls, so the sheet tray keeps its own scrollbar
+beneath a still toolbar and the sheet stays in view while the editor scrolls.
+The preview stacks a toolbar over one status/guidance line, a compact Sheet
+strip (Pages plus column checks), and the paper.
 
 The app bar is sticky, translucent white over a 10px blur, with the scope
 selects and the setlist actions in two groups divided by a hairline. The printed
 preview is an A4 box scaled by a single `--sheet-scale` variable, sitting in a
 tray with a faint diagonal stripe so the paper edge is always legible.
 
-Breakpoints: at 1240px the grid drops to two columns and the preview spans the
-full width below; at 820px everything stacks, the app bar groups stack and gain
-a top divider, and panes lose their scroll caps; at 520px item rows drop the
-action column below the title. Every control is at least 44px tall at all sizes.
+Breakpoints: below 1241px the page scrolls again and panes cap at
+`calc(100vh - 148px)`; at 1240px the grid drops to two columns and the preview
+spans the full width below; at 820px everything stacks, the app bar groups stack
+and gain a top divider, and panes take their natural height; at 520px item rows
+drop the action column below the title. Every control is at least 44px tall at
+all sizes.
 
 ## Elevation & Depth
 
