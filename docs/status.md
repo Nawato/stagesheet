@@ -448,6 +448,15 @@ commit as each change.
   `SKILL.md`. Playwright now drives the real dialog (`#19` discard-cancel,
   `#41` library-delete cancel+confirm); desktop focus behaviour stays
   unverified like the other custom dialogs. No model/storage/IPC change.
+- Artist-delete undo (#53 slice 2, desktop QA pending): deleting an artist
+  snapshots the artist and referencing songs/setlists before the nulling
+  loop; the slice 1 Undo offer restores the artist first, then re-files
+  only records still matching their expected post-delete version (skips by
+  name for interim edits/deletes, failed writes stay pending for retry),
+  defers the artist logo removal to entry expiry, restores a dirty open
+  draft's nulled assignment save-to-apply, and never recreates Feature 30
+  pin retries. The delete's own scope fallback does not expire the entry,
+  and re-filing uses the normal save path (no fourth `allow_unfiled`).
 - Item-editor focus and validation (#44, #42): keyboard reorder/remove in the
   running order restores focus to the equivalent rebuilt control — the same
   action on the moved row (falling back to the opposite move at an edge, then
@@ -512,9 +521,9 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   propagation follow-ups (per-setlist picker, subset picker, cross-artist
   propagation, “don't ask again”/auto-sync) rejected — the current
   Feature 28/29/30 contract stands, no schema change; #11 undo recorded as
-  a design spec only (session-only Delete undo planned as follow-up slices;
-  Restore safety via a pre-restore backup snapshot, no undo stack) — not
-  implemented, tracked as #53. See the issue #11/#12/#14 sections in
+  a design decision (session-only Delete undo landing as follow-up slices;
+  Restore safety via a pre-restore backup snapshot, no undo stack) — tracked
+  as #53. See the issue #11/#12/#14 sections in
   `plans/upcoming-features.md`.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #28 capo field, #29

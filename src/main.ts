@@ -159,6 +159,18 @@ let choiceDialogOpen = false;
 /** True while accepted propagation writes own the editor and its caches. */
 let propagationBusy = false;
 /**
+ * Artist-delete undo expiry carve-out (issue #53 slice 2): the delete's own
+ * scope fallback (active scope -> Unfiled or landing) sets `activeArtistId`
+ * directly, never through `enterScope`/`switchScope`, so it must not clear
+ * the fresh undo entry (slice 1's `clearSessionUndo` hooks live at those
+ * entry points). Slice 1 integration: if a clear hook ever lands in a render
+ * path (`renderAll`/`ensureValidScope`), honor this one-shot flag by
+ * consuming it and returning without clearing; `deleteArtist` resets it in
+ * its `finally` once the entry is pushed, so a later user switch still
+ * expires the entry.
+ */
+let preserveSessionUndoOnNextScopeClear = false;
+/**
  * Feature 30 retry records, one per artist: a replaced/removed artist image
  * retained on disk after a blocked or partially failed Keep. Mirrored to
  * device-local storage via `pendingLogoPin.ts` (SKILL.md hard rule 4), so a
@@ -7868,6 +7880,254 @@ function handleArtistLogoRemove(): void {
   setStatus("Artist logo removed — save to apply.");
 }
 
+type ArtistUndoRefState = "pending" | "refiled" | "skipped";
+
+interface ArtistUndoSongRef {
+  kind: "song";
+  snapshot: Song;
+  /** Expected post-delete cache version (nulled save result, else snapshot). */
+  expected: Song;
+  state: ArtistUndoRefState;
+}
+
+interface ArtistUndoSetlistRef {
+  kind: "setlist";
+  snapshot: Setlist;
+  /** Expected post-delete cache version (nulled save result, else snapshot). */
+  expected: Setlist;
+  state: ArtistUndoRefState;
+}
+
+type ArtistUndoRef = ArtistUndoSongRef | ArtistUndoSetlistRef;
+
+interface ArtistUndoState {
+  artistSnapshot: Artist;
+  refs: ArtistUndoRef[];
+  /** Open setlist whose `artist_id` this delete nulled from the artist, if any. */
+  draftSetlistId: string | null;
+  artistRestored: boolean;
+}
+
+function cloneArtist(artist: Artist): Artist {
+  return { ...artist, logo: { ...artist.logo } };
+}
+
+function cloneSong(song: Song): Song {
+  return { ...song, artist_id: normalizeArtistId(song.artist_id) };
+}
+
+/**
+ * One artist-delete undo attempt (issue #53 slice 2, against the slice 1
+ * `SessionUndoAttempt` contract): restore the artist first, then re-file
+ * each still-pending referencing record whose cache entry still matches its
+ * expected post-delete version. Skipped records resolve; failed writes stay
+ * pending for a retry. Feature 30's pending-logo-pin retry is not recreated
+ * (artist deletion cleared it, and stays cleared).
+ */
+async function attemptArtistUndo(
+  state: ArtistUndoState,
+): Promise<{ message: string; kind: "info" | "success" | "error" | "warning"; pending: boolean }> {
+  const artistName = state.artistSnapshot.name;
+  const skippedNotes: string[] = [];
+  const failureNotes: string[] = [];
+  const refiledSetlists: ArtistUndoSetlistRef[] = [];
+  let wrote = false;
+
+  libraryWritesInFlight += 1;
+  try {
+    if (!state.artistRestored) {
+      let savedArtist: Artist;
+      try {
+        savedArtist = await api.saveArtist(cloneArtist(state.artistSnapshot));
+      } catch (error) {
+        return {
+          message: `Could not restore artist “${artistName}”: ${describeError(error)}. Undo again to retry.`,
+          kind: "error",
+          pending: true,
+        };
+      }
+      state.artistRestored = true;
+      wrote = true;
+      const restored = cloneArtist(savedArtist);
+      const artistIndex = artists.findIndex((entry) => entry.id === restored.id);
+      if (artistIndex >= 0) artists[artistIndex] = restored;
+      else artists.push(restored);
+      artists.sort((left, right) => left.name.localeCompare(right.name));
+    }
+
+    // Freshness re-read (spec rule 4): reload the persisted caches from the
+    // backend once, after the artist is back, so interim edits/deletes are
+    // seen even when they bypassed this frontend's cache. The open draft
+    // (`current`, `dirty`, library editor) is not part of either cache and
+    // is left untouched here.
+    let listError: unknown = null;
+    try {
+      const [loadedSongs, loadedSetlists] = await Promise.all([
+        api.listSongs(),
+        api.listSetlists(),
+      ]);
+      songs = loadedSongs.map((song) => cloneSong(song));
+      sortSongsByTitle();
+      setlists = loadedSetlists.map((setlist) => ({
+        ...setlist,
+        items: normalizeSetlistItems(setlist.items),
+        sheet_options: withSheetDefaults(setlist.sheet_options),
+        page_mode: withPageModeDefaults(setlist.page_mode),
+        target_runtime_secs: normalizeTargetRuntimeSecs(setlist.target_runtime_secs),
+        artist_id: normalizeArtistId(setlist.artist_id),
+      }));
+      sortSetlists();
+    } catch (error) {
+      listError = error;
+    }
+    if (listError !== null) {
+      if (wrote) {
+        renderAll();
+        await refreshLogoIfChanged();
+      }
+      return {
+        message: `Restored artist “${artistName}”. Could not check the referencing records: ${describeError(listError)}. Undo again to retry.`,
+        kind: "error",
+        pending: true,
+      };
+    }
+
+    for (const ref of state.refs) {
+      if (ref.state !== "pending") continue;
+      if (ref.kind === "song") {
+        const title = displaySongTitle(ref.snapshot);
+        const cached = songs.find((entry) => entry.id === ref.snapshot.id);
+        if (!cached) {
+          ref.state = "skipped";
+          skippedNotes.push(`Skipped “${title}”: no longer exists.`);
+          continue;
+        }
+        if (!recordsEqual(cloneSong(cached), ref.expected)) {
+          ref.state = "skipped";
+          skippedNotes.push(`Skipped “${title}”: changed since the delete.`);
+          continue;
+        }
+        try {
+          // Normal save path (no allowance): the restored artist satisfies
+          // the mandatory-artist check, including the no-op re-save of a
+          // record whose nulling originally failed.
+          const saved = await api.saveSong(cloneSong(ref.snapshot));
+          const savedSong = cloneSong(saved);
+          const index = songs.findIndex((entry) => entry.id === savedSong.id);
+          if (index >= 0) songs[index] = savedSong;
+          else songs.push(savedSong);
+          ref.state = "refiled";
+          wrote = true;
+        } catch (error) {
+          failureNotes.push(`“${title}” failed: ${describeError(error)}.`);
+        }
+      } else {
+        const title = displaySetlistTitle(ref.snapshot);
+        const cached = setlists.find((entry) => entry.id === ref.snapshot.id);
+        if (!cached) {
+          ref.state = "skipped";
+          skippedNotes.push(`Skipped “${title}”: no longer exists.`);
+          continue;
+        }
+        if (!recordsEqual(cloneSetlist(cached), ref.expected)) {
+          ref.state = "skipped";
+          skippedNotes.push(`Skipped “${title}”: changed since the delete.`);
+          continue;
+        }
+        try {
+          const saved = await api.saveSetlist(cloneSetlist(ref.snapshot));
+          const savedSetlist: Setlist = {
+            ...saved,
+            artist_id: normalizeArtistId(saved.artist_id),
+            target_runtime_secs: normalizeTargetRuntimeSecs(saved.target_runtime_secs),
+          };
+          const index = setlists.findIndex((entry) => entry.id === savedSetlist.id);
+          if (index >= 0) setlists[index] = savedSetlist;
+          else setlists.push(savedSetlist);
+          ref.state = "refiled";
+          wrote = true;
+          refiledSetlists.push(ref);
+        } catch (error) {
+          failureNotes.push(`“${title}” failed: ${describeError(error)}.`);
+        }
+      }
+    }
+    if (refiledSetlists.length > 0) sortSetlists();
+
+    // Open-draft handling: a clean open setlist reloads from the restored
+    // cache; a dirty draft whose artist was nulled solely by this delete
+    // gets the assignment back in the draft only (still dirty, never
+    // auto-saved); a draft filed elsewhere meanwhile is left alone.
+    let draftTouched = false;
+    let draftNote: string | null = null;
+    for (const ref of refiledSetlists) {
+      if (current && current.id === ref.snapshot.id && !dirty) {
+        const cached = setlists.find((entry) => entry.id === ref.snapshot.id);
+        if (cached) {
+          current = cloneSetlist(cached);
+          draftTouched = true;
+        }
+      }
+    }
+    if (
+      state.draftSetlistId &&
+      current &&
+      current.id === state.draftSetlistId &&
+      dirty &&
+      !isPristineBlankDraft(current)
+    ) {
+      const draftArtistId = normalizeArtistId(current.artist_id);
+      if (draftArtistId === null) {
+        current.artist_id = state.artistSnapshot.id;
+        draftTouched = true;
+        draftNote = `Restored the artist assignment on the open draft “${displaySetlistTitle(current)}” — save to apply.`;
+      } else if (draftArtistId !== state.artistSnapshot.id) {
+        draftNote = `Skipped “${displaySetlistTitle(current)}”: open draft filed under another artist since the delete.`;
+      }
+    }
+
+    if (wrote || draftTouched) {
+      renderAll();
+      await refreshLogoIfChanged();
+    }
+
+    let songTotal = 0;
+    let songRefiled = 0;
+    let setlistTotal = 0;
+    let setlistRefiled = 0;
+    for (const ref of state.refs) {
+      if (ref.kind === "song") {
+        songTotal += 1;
+        if (ref.state === "refiled") songRefiled += 1;
+      } else {
+        setlistTotal += 1;
+        if (ref.state === "refiled") setlistRefiled += 1;
+      }
+    }
+    const clauses: string[] = [];
+    if (songTotal > 0) clauses.push(`re-filed ${songRefiled} of ${songTotal} song${songTotal === 1 ? "" : "s"}`);
+    if (setlistTotal > 0) clauses.push(`re-filed ${setlistRefiled} of ${setlistTotal} setlist${setlistTotal === 1 ? "" : "s"}`);
+    let message =
+      clauses.length > 0
+        ? `Restored artist “${artistName}” and ${clauses.join(" and ")}.`
+        : `Restored artist “${artistName}”.`;
+    if (skippedNotes.length > 0) message += ` ${skippedNotes.join(" ")}`;
+    if (failureNotes.length > 0) message += ` ${failureNotes.join(" ")} Undo again to retry.`;
+    if (draftNote) message += ` ${draftNote}`;
+
+    const pending = state.refs.some((ref) => ref.state === "pending");
+    const kind =
+      failureNotes.length > 0 || pending
+        ? "error"
+        : skippedNotes.length > 0 || draftNote?.startsWith("Skipped")
+          ? "warning"
+          : "success";
+    return { message, kind, pending };
+  } finally {
+    libraryWritesInFlight -= 1;
+  }
+}
+
 /**
  * Deletes an artist record and best-effort clears every song/setlist
  * `artist_id` that points at it through the unfiled allowance. Song `artist`
@@ -7903,6 +8163,39 @@ async function deleteArtist(artist: Artist): Promise<void> {
   const nulledSetlistCount = setlists.filter(
     (setlist) => normalizeArtistId(setlist.artist_id) === artist.id,
   ).length;
+
+  // Undo snapshots before any write (slice 2): pre-null clones of the artist
+  // and every referencing record, each paired with its expected post-delete
+  // cache version (filled in by the nulling loop below; a failed nulling
+  // keeps the unchanged snapshot). Records with no artist reference at
+  // snapshot time are unfiled, had nothing to null, and stay out of the
+  // re-file list — re-saving one would need the allowance undo must not use.
+  const songUndoRefs: ArtistUndoSongRef[] = songs
+    .filter((song) => song.artist_id === artist.id)
+    .map((song) => ({
+      kind: "song",
+      snapshot: cloneSong(song),
+      expected: cloneSong(song),
+      state: "pending",
+    }));
+  const setlistUndoRefs: ArtistUndoSetlistRef[] = setlists
+    .filter((setlist) => normalizeArtistId(setlist.artist_id) === artist.id)
+    .map((setlist) => ({
+      kind: "setlist",
+      snapshot: cloneSetlist(setlist),
+      expected: cloneSetlist(setlist),
+      state: "pending",
+    }));
+  const songUndoById = new Map(songUndoRefs.map((ref) => [ref.snapshot.id, ref]));
+  const setlistUndoById = new Map(setlistUndoRefs.map((ref) => [ref.snapshot.id, ref]));
+  const undoState: ArtistUndoState = {
+    artistSnapshot: cloneArtist(artist),
+    refs: [...songUndoRefs, ...setlistUndoRefs],
+    draftSetlistId:
+      current && normalizeArtistId(current.artist_id) === artist.id ? current.id : null,
+    artistRestored: false,
+  };
+
   const confirmed = await showConfirmDialog({
     heading: "Delete artist?",
     message: `Delete artist “${artist.name}”? ${countLabel(nulledSongCount, "song")} and ${countLabel(nulledSetlistCount, "setlist")} will become unfiled.`,
@@ -7932,6 +8225,8 @@ async function deleteArtist(artist: Artist): Promise<void> {
         const saved = await api.saveSong({ ...song, artist_id: null }, true);
         const index = songs.findIndex((entry) => entry.id === saved.id);
         if (index >= 0) songs[index] = saved;
+        const undoRef = songUndoById.get(song.id);
+        if (undoRef) undoRef.expected = cloneSong(saved);
       } catch (error) {
         failures.push(`song “${song.title}” (${describeError(error)})`);
       }
@@ -7941,14 +8236,15 @@ async function deleteArtist(artist: Artist): Promise<void> {
       if (normalizeArtistId(setlist.artist_id) !== artist.id) continue;
       try {
         const saved = await api.saveSetlist({ ...setlist, artist_id: null }, true);
+        const cacheEntry: Setlist = {
+          ...saved,
+          artist_id: normalizeArtistId(saved.artist_id),
+          target_runtime_secs: normalizeTargetRuntimeSecs(saved.target_runtime_secs),
+        };
         const index = setlists.findIndex((entry) => entry.id === saved.id);
-        if (index >= 0) {
-          setlists[index] = {
-            ...saved,
-            artist_id: normalizeArtistId(saved.artist_id),
-            target_runtime_secs: normalizeTargetRuntimeSecs(saved.target_runtime_secs),
-          };
-        }
+        if (index >= 0) setlists[index] = cacheEntry;
+        const undoRef = setlistUndoById.get(setlist.id);
+        if (undoRef) undoRef.expected = cloneSetlist(cacheEntry);
         // Key off the open draft's own assignment, not the cached record: a
         // dirty draft may have moved S to another artist (or onto A) since the
         // cache was saved. Never overwrite an unrelated dirty choice.
@@ -7989,7 +8285,11 @@ async function deleteArtist(artist: Artist): Promise<void> {
     }
     clearArtistDraftForDeletedArtist(artist.id, editingThis);
     // The deleted scope is gone: follow its records into the Unfiled scope, or
-    // back to the landing page when nothing is unfiled.
+    // back to the landing page when nothing is unfiled. This fallback sets the
+    // scope directly (never `enterScope`/`switchScope`), so it must not clear
+    // this delete's fresh undo entry; the flag documents that carve-out for
+    // slice 1's clear hooks and is reset in the `finally` below.
+    preserveSessionUndoOnNextScopeClear = true;
     let fallbackNote = "";
     if (activeArtistId === artist.id) {
       if (unfiledCount() > 0) {
@@ -8008,9 +8308,18 @@ async function deleteArtist(artist: Artist): Promise<void> {
 
     if (artist.logo.file_name) {
       pruneArtistThumbUrl(artist.logo.file_name);
-      // Backend skips the file while a setlist or another artist references it.
-      await api.removeLogo(artist.logo.file_name).catch(() => undefined);
+      // Logo removal is deferred to the undo entry below (slice 1 runs it
+      // best-effort on expiry, after the caches settle); undo re-saves the
+      // snapshot pointing at the same plain file name.
     }
+
+    // The artist snapshot always re-saves under normal validation, so the
+    // entry is offered even when some reference-nulling above failed.
+    pushSessionUndo({
+      label: `Undo delete of artist “${artist.name}”`,
+      deferredLogoFileNames: artist.logo.file_name ? [artist.logo.file_name] : [],
+      attempt: () => attemptArtistUndo(undoState),
+    });
 
     const summary = `Deleted artist “${artist.name}”. ${countLabel(nulledSongCount, "song")} and ${countLabel(nulledSetlistCount, "setlist")} are now unfiled.${fallbackNote}`;
     if (failures.length > 0) {
@@ -8024,6 +8333,7 @@ async function deleteArtist(artist: Artist): Promise<void> {
   } catch (error) {
     setStatus(`Could not delete artist: ${describeError(error)}`, "error");
   } finally {
+    preserveSessionUndoOnNextScopeClear = false;
     artistDeleting = false;
     artistBusy = false;
     libraryWritesInFlight -= 1;
