@@ -364,9 +364,13 @@ commit as each change.
   dirty one still at no own logo is pinned in its draft and reported
   save-to-apply (never auto-saved), while a dirty draft with a different own
   logo skips/reports. The old file is retained on any skip, draft pin, or
-  failure; a blocked/failed Keep stores a memory-only
-  `{ artistId, oldFileName, targetIds }` and opening Edit retries the choice
-  (a restart drops the retry; the file stays). Addition (`None` → image) never
+  failure; a blocked/failed Keep stores a
+  `{ artistId, oldFileName, targetIds }` retry record (one per artist) in
+  device-local `localStorage` (`stagesheet.pendingLogoPin` — UI state, never
+  backup or user data, corrupt/missing entries dropped) and opening Edit
+  retries the choice, including after a restart (the old file is retained
+  throughout).
+  Addition (`None` → image) never
   prompts; own-logo, other-artist, and Unfiled setlists are never counted or
   written. Accepted pins hold the `propagationBusy` lock, show
   `Restoring the old image on N setlists…`, and keep a visible landing overlay
@@ -419,7 +423,7 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
 - Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, undo
   design #11, S/M/L presets #12, propagation
-  follow-ups #14, persistent logo retry #15,
+  follow-ups #14,
   dependency-light test crate #17, stale README backup docs #20, a11y
   conformance target #21, Dependabot #22. Waived Feature 27 items #19 are fixed
   in code with desktop QA pending (kept open until verified).
