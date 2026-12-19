@@ -7,8 +7,10 @@
  * validation for those flows only — it is NOT the data/storage authority.
  * Rust validation, serde defaults, persistence, logo decoding, and backup
  * dialogs stay covered by `cargo test` and manual desktop QA; unsupported
- * commands throw, logo import/removal are intentionally stubbed, and only the
- * error hooks needed for rollback/warning tests are simulated.
+ * commands throw, and only the error hooks needed for rollback/warning tests
+ * are simulated. `import_logo`
+ * stores the uploaded bytes under a deterministic `imported-<n>.png` name so
+ * follow-up `storedLogoUrl` reads (sheet/preview/thumbnail) succeed.
  */
 
 import { expect, type Page } from "@playwright/test";
@@ -90,6 +92,7 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
       songs: initial.songs ?? [],
       setlists: initial.setlists ?? [],
       logoFiles: initial.logoFiles ?? {},
+      importedLogoCount: 0,
       saveSetlistCalls: 0,
       failSaveSetlistAt: null as number | null,
       failDeleteSetlist: false,
@@ -245,10 +248,20 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
           setlist.items.splice(to, 0, item);
           return clone(setlist);
         }
-        case "import_logo":
-          return `fake-${Math.random().toString(36).slice(2)}.png`;
-        case "remove_logo":
+        case "import_logo": {
+          state.importedLogoCount += 1;
+          const fileName = `imported-${state.importedLogoCount}.png`;
+          state.logoFiles[fileName] = Array.isArray(args.bytes) ? [...args.bytes] : [];
+          return fileName;
+        }
+        case "remove_logo": {
+          const fileName = String(args.fileName ?? "");
+          const referenced =
+            state.artists.some((artist) => artist.logo?.file_name === fileName) ||
+            state.setlists.some((setlist) => setlist.logo?.file_name === fileName);
+          if (!referenced) delete state.logoFiles[fileName];
           return null;
+        }
         case "plugin:path|resolve_directory":
           return "/fake-app-data";
         case "plugin:path|join":
