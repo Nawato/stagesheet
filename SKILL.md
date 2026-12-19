@@ -750,6 +750,14 @@ model fields are snake_case.
   `tauri` crate needs the `webkit2gtk-4.1` dev libraries even for pure
   model tests.)
 - `npm run build`: TypeScript strict + Vite production bundle.
+- `npm test`: build + test typecheck (`tsconfig.tests.json`) + Vitest units
+  for `format.ts` + Playwright Chromium E2E against the production frontend.
+  Degraded smoke (`tests/e2e/smoke.spec.ts`) checks sheet colors/A4 `@page`,
+  break edit/up-down reorder/remove, and applied auto-fit; feature specs
+  inject an in-memory fake Tauri IPC (`tests/e2e/support.ts`) covering
+  picker month groups, capo/search/sheet lines, reverse lookup/scope guards,
+  templates, split rollback/titles, artist moves/hint, and logo-warning/blank
+  draft flows. Desktop storage/paper QA stays manual.
 - Export fidelity is desktop-engine QA, not a unit test: a long setlist must
   produce A4 pages with a visible logo, repeated header/footer, row-safe
   slices, and page numbers; check the CSP console and the PDF with

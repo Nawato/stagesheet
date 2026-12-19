@@ -37,8 +37,13 @@ src-tauri/
   src/error.rs           thiserror AppError
   capabilities/default.json
   tauri.conf.json
+tests/
+  unit/format.test.ts    Vitest units for duration/capo formatting
+  e2e/                   Playwright smoke + fake-IPC feature specs
+vitest.config.ts         unit-test config
+playwright.config.ts     Chromium E2E config (previews the production build)
 docs/                    plans/ (specs + dev plan), status.md (done vs missing)
-.github/workflows/       ci.yml (build + Rust tests), release.yml (v* tags)
+.github/workflows/       ci.yml (build + unit/E2E + Rust tests), release.yml (v* tags)
 SKILL.md                 schema/convention contract for coding agents
 AGENTS.md                agent entry point: hard rules, gates, commits
 LICENSE                    MIT
@@ -52,16 +57,27 @@ packages).
 
 ```bash
 npm install
+npx playwright install chromium  # once; add --with-deps on Linux for browser libs
 npm run tauri dev   # desktop app with Vite HMR
 npm run dev         # browser only (degraded, no Tauri backend) for UI work
 npm run build       # type-check + production frontend bundle
+npm test            # build + Vitest units + Playwright E2E
+npm run test:unit   # Vitest units only
+npm run test:e2e    # Playwright Chromium E2E only (expects a build)
 npm run test:rust   # Rust tests (needs the webkit2gtk-4.1 dev libraries)
 npm run tauri build # desktop bundles
 ```
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run build`, and
-`npm run test:rust` on `ubuntu-latest` for pushes to `main` and PRs; it does
-not build bundles, initialise mobile projects, or sign anything. Releases
+`npm test` covers pure formatting units and browser E2E against the production
+frontend: degraded no-backend smoke (sheet rendering, breaks, reordering,
+auto-fit, A4 print CSS/colors) plus seeded flows using an in-memory Tauri IPC
+fake (`tests/e2e/support.ts`). Desktop-only storage/paper QA stays manual.
+
+CI (`.github/workflows/ci.yml`) runs `npm ci`, caches/installs Playwright
+Chromium, then `npm test` (which builds the frontend and runs Vitest +
+Playwright) and `npm run test:rust` on `ubuntu-latest` for pushes to `main`
+and PRs; it does not build bundles, initialise mobile projects, or sign
+anything. Releases
 (`.github/workflows/release.yml`) run on every `v*` tag: Windows, Linux, and
 macOS (ARM) bundles are built and auto-published as GitHub Releases. Keep
 `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`

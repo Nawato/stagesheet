@@ -2704,6 +2704,48 @@ six-button header action row can wrap at the 1241px minimum with long scope
 select values (flex-wrap prevents overflow); desktop manual QA pending so #3
 stays open.
 
+## Frontend test harness (issue #10) — Done
+
+Added Vitest units for `format.ts` (parse/format durations, break durations,
+capo labels) and Playwright Chromium E2E against the production bundle via
+`npm test` (`test:unit`, `test:e2e`; `test` builds then runs both).
+`tests/e2e/smoke.spec.ts` exercises degraded no-backend mode: A4 `@page`
+rule, white/black sheet computed colors, break insertion/editing, up/down
+reorder, removal, and applied auto-fit (label, `--sheet-fit`, table zoom/box,
+not overfull). `tests/e2e/features.spec.ts` injects
+an in-memory fake Tauri IPC (`tests/e2e/support.ts`) to cover picker month
+groups/date re-grouping, capo search/rows/editor/stacked sheet cells/toggle,
+reverse lookup labels/load/guards/empty state, templates + one-click New,
+split cancel/clean split/suffix/rollback/orphan, artist moves/legacy adoption
+and item hint, logo refresh-warning persistence, and pristine blank-draft
+prompt suppression. `tsconfig.tests.json` typechecks tests/configs in
+`npm test`. CI caches/installs Chromium and runs `npm test` before Rust tests;
+the optional pre-push hook runs `npm test` too. The fake Tauri IPC in
+`tests/e2e/support.ts` is documented as a frontend-only partial command mirror
+(not the Rust/serde/storage authority); paper/Tauri desktop storage, export
+fidelity, and manual QA matrices stay manual.
+
+### Shipped notes
+
+`tests/unit/format.test.ts`, `tests/e2e/smoke.spec.ts`,
+`tests/e2e/features.spec.ts`, `tests/e2e/support.ts`, `playwright.config.ts`,
+`vitest.config.ts`, and `tsconfig.tests.json` added. `npm test` runs build →
+test typecheck → Vitest → Playwright against `vite preview`; CI caches
+Chromium (`actions/cache` pinned) and drops the duplicate build; the pre-push
+hook mirrors the gate. Deliberate `format.ts` and `applySheetFit` mutations
+were verified to fail the unit/E2E suites (sources restored). Job name stays
+`Frontend build + Rust tests` for the protected-branch required check.
+
+Reviewed 2026-12-19: frontend developer, software architect (UX/backend/end-user
+trimmed — tests/CI/docs-only change with no product or Rust contract change).
+Applied: applied-fit/zoom/table/sheet and up+down reorder smoke assertions,
+test/config typechecking, documented fake-IPC boundary plus validation bounds,
+pinned Chromium cache and single CI build, lockfile libc restore,
+`reuseExistingServer: false`, AGENTS/README/SKILL/status/plan sync, and dead
+fake hooks removed. Re-reviews approved. Deferred: CI cache/Node20 execution
+only verified locally/static; Playwright still installs OS deps each CI run;
+desktop/paper QA remains manual.
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`
@@ -2750,8 +2792,9 @@ stays open.
 - **P1 — Backup/restore**: Done (Feature 7). One versioned JSON envelope for
   the full library + setlists; logos are re-imported manually in v1.
   Feature 14 adds the `artists` array without a version bump.
-- **P1 — CI**: Done. `.github/workflows/ci.yml` runs `npm ci` + `npm run build`
-  and `npm run test:rust` on `ubuntu-latest` (Node 20, stable Rust, the
+- **P1 — CI**: Done. `.github/workflows/ci.yml` runs `npm ci`, cached
+  Playwright Chromium install, `npm test` (build + Vitest + Playwright), and
+  `npm run test:rust` on `ubuntu-latest` (Node 20, stable Rust, the
   webkit2gtk-4.1/gtk3/libsoup3 dev packages from the README) for pushes to
   `main` and pull requests. No secrets, bundles, signing, or mobile builds;
   signing/release automation stays P3.

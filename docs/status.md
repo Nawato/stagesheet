@@ -237,9 +237,20 @@ commit as each change.
   hover tooltip. Exported text is bitmap by design.
 - Printing through the native webview print dialog (Ctrl/Cmd + P); the print
   output follows the selected page layout and remains the text-sharp paper path.
-- GitHub Actions regression gate (`.github/workflows/ci.yml`): Node 20 frontend
-  build plus `cargo test` on `ubuntu-latest` with the webkit2gtk-4.1 packages,
-  cached npm/Cargo downloads. No secrets, bundles, signing, or mobile builds.
+- Frontend test harness (#10): Vitest units for `format.ts` and Playwright
+  Chromium E2E against the production bundle (`npm test`, including test
+  typecheck). Degraded smoke covers black-on-white A4 sheet/@page, break
+  edit/up-down reorder/remove, and applied auto-fit; seeded feature specs use
+  a documented in-memory fake Tauri IPC for picker groups, capo, reverse
+  lookup, templates, split/rollback, moves/hint, and logo-warning/blank-draft
+  flows. Wired into package scripts, the optional pre-push hook, and CI with
+  Playwright Chromium cache/install.
+- GitHub Actions regression gate (`.github/workflows/ci.yml`): Node 20 runs
+  `npm ci`, cached Playwright Chromium install, `npm test` (build + Vitest +
+  Playwright), and `npm run test:rust` on `ubuntu-latest` with the
+  webkit2gtk-4.1 packages, cached npm/Cargo downloads. No secrets, bundles,
+  signing, or mobile builds. The job name stays `Frontend build + Rust tests`
+  for the protected branch required-check compatibility.
 - One-file backup/restore of artists, the whole song library, and every setlist
   as a versioned JSON envelope (`schema_version: 1`), from a Backup section on
   the landing card (Back up / Restore, same guards and per-record reporting —
@@ -398,8 +409,8 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   Vector PDF via `typst` — #4.
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
-- Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, frontend
-  test harness #10, undo design #11, S/M/L presets #12, propagation
+- Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, undo
+  design #11, S/M/L presets #12, propagation
   follow-ups #14, persistent logo retry #15,
   dependency-light test crate #17, stale README backup docs #20, a11y
   conformance target #21, Dependabot #22. Waived Feature 27 items #19 are fixed

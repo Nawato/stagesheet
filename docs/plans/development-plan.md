@@ -126,8 +126,9 @@ harness were removed when the exporter shipped.
 
 ### Phase 6 — Cross-OS polish + QA/release — In progress
 
-- Minimal frontend test harness (see QA strategy) and 44px touch targets. CI
-  (`.github/workflows/ci.yml`) already runs the frontend build and Rust tests.
+- Minimal frontend test harness shipped (#10): Vitest units + Playwright
+  Chromium E2E wired into `npm test` and CI; 44px touch targets remain
+  manual/desktop QA.
 - Sheet correctness fixes from real use: Feature 10 done (per-combination
   column widths + header alignment); Feature 11 done (paginated
   preview/print frames). Both outrank new tooling.
@@ -159,23 +160,20 @@ that becomes a recurring blocker, split `models`/`storage`/`error` into a
 dependency-light crate so the core tests compile anywhere; deferred until it
 actually hurts.
 
-**Frontend gate:** `npm run build` (TypeScript strict + Vite production bundle).
-Both gates run in CI on every push to `main` and every pull request.
+**Frontend gate:** `npm run build` (TypeScript strict + Vite production
+bundle) plus `npm test` (Vitest units + Playwright Chromium E2E). All gates
+run in CI on every push to `main` and every pull request.
 
-**Planned minimal harness (Phase 6):** Playwright smoke tests against the
-production frontend in a plain browser. No Tauri IPC is needed because the app
-already runs degraded (`backendAvailable = false`): cover sheet rendering, the
-auto-fit loop and fit indicator, item add/remove/reorder, break insertion, and
-assertions that `@page { size: A4 }` exists and `#setlist-sheet` stays
-black-on-white. Plus Vitest units for `format.ts` (`parseDuration`,
-`formatDuration`, `formatRuntime`). Keep the harness small; paper QA stays
-manual by design. Feature 18 has landed with its manual QA (button location
-at full and narrowed widths, confirm for persisted/draft setlists, cancel
-keeps everything, post-delete selection + logo cleanup). The library/setlist
-tooling specs carry their manual QA matrices (edit validation + id stability,
-song + setlist duplicate fidelity, break conversion, artist CRUD + adoption,
-filter combinations, lock gating + backup round trip); harness coverage
-follows the same pattern once built.
+**Frontend harness (Phase 6, shipped as #10):** Playwright smoke against the
+production frontend in degraded mode (`backendAvailable = false`) covers
+sheet rendering, auto-fit/fit indicator, break edit/reorder/remove, and
+`@page { size: A4 }` / black-on-white checks. Seeded feature specs inject an
+in-memory fake Tauri IPC to cover picker grouping, capo, reverse lookup,
+templates, split/rollback, artist moves/hint, and logo-warning/blank-draft
+flows. Vitest units cover `format.ts` (`parseDuration`, `formatDuration`,
+`formatRuntime`, `formatBreakDuration`, `formatCapo`). Paper QA stays manual
+by design; desktop Tauri storage/backup/export fidelity and the QA matrices
+in `upcoming-features.md` remain manual checks.
 
 **Print QA checklist (manual, real A4, per engine — WebKitGTK now;
 WebView2/WKWebView when available):**

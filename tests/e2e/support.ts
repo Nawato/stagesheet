@@ -1,0 +1,314 @@
+/**
+ * E2E support: seed models and an in-memory Tauri IPC test double.
+ *
+ * `openApp()` installs `window.__TAURI_INTERNALS__.invoke` before the app
+ * boots so browser specs can exercise frontend flows that need saved records.
+ * This fake mirrors the camelCase `api.ts` command surface and basic save
+ * validation for those flows only — it is NOT the data/storage authority.
+ * Rust validation, serde defaults, persistence, logo decoding, and backup
+ * dialogs stay covered by `cargo test` and manual desktop QA; unsupported
+ * commands throw, logo import/removal are intentionally stubbed, and only the
+ * error hooks needed for rollback/warning tests are simulated.
+ */
+
+import { expect, type Page } from "@playwright/test";
+
+import type { Artist, Setlist, Song } from "../../src/types";
+
+export interface Seed {
+  artists?: Artist[];
+  songs?: Song[];
+  setlists?: Setlist[];
+  logoFiles?: Record<string, number[]>;
+}
+
+export function makeArtist(id: string, name: string, logoFileName: string | null = null): Artist {
+  return {
+    id,
+    name,
+    logo: {
+      file_name: logoFileName,
+      width_mm: 40,
+      alignment: "Center",
+    },
+  };
+}
+
+export function makeSong(overrides: Partial<Song> & Pick<Song, "id" | "title">): Song {
+  return {
+    artist: null,
+    artist_id: null,
+    bpm: null,
+    key: null,
+    tuning: null,
+    capo: null,
+    duration_secs: null,
+    notes: null,
+    ...overrides,
+  };
+}
+
+export function makeSetlist(
+  overrides: Partial<Setlist> & Pick<Setlist, "id" | "title">,
+): Setlist {
+  const stamp = "2026-01-01T00:00:00.000Z";
+  return {
+    venue: null,
+    date: null,
+    items: [],
+    logo: { file_name: null, width_mm: 40, alignment: "Center" },
+    sheet_options: {
+      show_key: true,
+      show_tuning: true,
+      show_tempo: true,
+      show_duration: true,
+      show_comment: true,
+    },
+    page_mode: "Single",
+    target_runtime_secs: null,
+    artist_id: null,
+    created_at: stamp,
+    updated_at: stamp,
+    ...overrides,
+  };
+}
+
+export function monthDate(monthOffset: number, day = 15): string {
+  const now = new Date();
+  const date = new Date(now.getFullYear(), now.getMonth() + monthOffset, day);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}-${String(day).padStart(2, "0")}`;
+}
+
+/** Injects an in-memory fake Tauri IPC backend and opens the app. */
+export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
+  await page.addInitScript((initial) => {
+    const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+    const state = {
+      artists: initial.artists ?? [],
+      songs: initial.songs ?? [],
+      setlists: initial.setlists ?? [],
+      logoFiles: initial.logoFiles ?? {},
+      saveSetlistCalls: 0,
+      failSaveSetlistAt: null as number | null,
+      failDeleteSetlist: false,
+    };
+
+    const missingArtist = (title: string) =>
+      new Error(`\u201c${title}\u201d has no artist \u2014 assign it before saving.`);
+
+    const trimmedLength = (value: unknown): number =>
+      typeof value === "string" ? value.trim().length : 0;
+
+    const validateSong = (song: Song & { title: string }) => {
+      if (!String(song.title).trim()) throw new Error("song title must not be empty");
+      if (trimmedLength(song.tuning) > 24) {
+        throw new Error("song tuning must be at most 24 characters");
+      }
+      if (trimmedLength(song.capo) > 24) {
+        throw new Error("song capo must be at most 24 characters");
+      }
+      if (trimmedLength(song.notes) > 140) {
+        throw new Error("song comment must be at most 140 characters");
+      }
+    };
+
+    const validateArtist = (artist: Artist) => {
+      artist.name = String(artist.name ?? "").trim();
+      if (!artist.name) throw new Error("artist name must not be empty");
+      const width = Number(artist.logo?.width_mm);
+      if (!Number.isFinite(width) || width < 10 || width > 80) {
+        throw new Error("logo width must be between 10 and 80 mm");
+      }
+      const name = artist.logo?.file_name;
+      if (
+        name != null &&
+        (typeof name !== "string" ||
+          !name ||
+          name === "." ||
+          name === ".." ||
+          /[\\/:\0]/.test(name))
+      ) {
+        throw new Error("logo file name must be a plain file name without path segments");
+      }
+    };
+
+    const invoke = async (cmd: string, args: Record<string, any> = {}) => {
+      switch (cmd) {
+        case "list_artists":
+          return clone(state.artists);
+        case "list_songs":
+          return clone(state.songs);
+        case "list_setlists":
+          return clone(state.setlists);
+        case "save_artist": {
+          const artist = clone(args.artist);
+          validateArtist(artist);
+          const index = state.artists.findIndex((entry) => entry.id === artist.id);
+          if (index >= 0) state.artists[index] = artist;
+          else state.artists.push(artist);
+          return clone(artist);
+        }
+        case "delete_artist":
+          state.artists = state.artists.filter((entry) => entry.id !== args.id);
+          return null;
+        case "save_song": {
+          const song = clone(args.song);
+          song.title = String(song.title).trim();
+          validateSong(song);
+          if (!args.allowUnfiled && !song.artist_id) throw missingArtist(song.title);
+          const index = state.songs.findIndex((entry) => entry.id === song.id);
+          if (index >= 0) state.songs[index] = song;
+          else state.songs.push(song);
+          return clone(song);
+        }
+        case "delete_song":
+          state.songs = state.songs.filter((entry) => entry.id !== args.id);
+          return null;
+        case "save_setlist": {
+          state.saveSetlistCalls += 1;
+          if (
+            state.failSaveSetlistAt !== null &&
+            state.saveSetlistCalls === state.failSaveSetlistAt
+          ) {
+            throw new Error("disk full");
+          }
+          const setlist = clone(args.setlist);
+          setlist.title = String(setlist.title).trim();
+          if (!setlist.title) throw new Error("setlist title must not be empty");
+          if (!args.allowUnfiled && !setlist.artist_id) {
+            throw missingArtist(setlist.title);
+          }
+          validateArtist({
+            id: "",
+            name: "fake owner",
+            logo: setlist.logo,
+          });
+          for (const item of setlist.items) {
+            if ("Song" in item) {
+              validateSong(item.Song);
+            } else {
+              const total = item.Break.duration_secs;
+              if (!Number.isInteger(total) || total < 0 || total > 36000) {
+                throw new Error("break length must be between 0 and 36000 seconds");
+              }
+              if (trimmedLength(item.Break.label) > 24) {
+                throw new Error("break label must be at most 24 characters");
+              }
+              if (trimmedLength(item.Break.note) > 140) {
+                throw new Error("break comment must be at most 140 characters");
+              }
+            }
+          }
+          const index = state.setlists.findIndex((entry) => entry.id === setlist.id);
+          if (index >= 0) state.setlists[index] = setlist;
+          else state.setlists.push(setlist);
+          return clone(setlist);
+        }
+        case "get_setlist": {
+          const setlist = state.setlists.find((entry) => entry.id === args.id);
+          if (!setlist) throw new Error("setlist not found");
+          return clone(setlist);
+        }
+        case "delete_setlist": {
+          if (state.failDeleteSetlist) throw new Error("delete failed");
+          state.setlists = state.setlists.filter((entry) => entry.id !== args.id);
+          return null;
+        }
+        case "setlist_duration": {
+          const setlist = state.setlists.find((entry) => entry.id === args.setlistId);
+          if (!setlist) throw new Error("setlist not found");
+          return setlist.items.reduce(
+            (total: number, item: any) =>
+              total +
+              ("Song" in item ? (item.Song.duration_secs ?? 0) : item.Break.duration_secs),
+            0,
+          );
+        }
+        case "reorder_items": {
+          const setlist = state.setlists.find((entry) => entry.id === args.setlistId);
+          if (!setlist) throw new Error("setlist not found");
+          const from = Number(args.from);
+          const to = Number(args.to);
+          if (
+            !Number.isInteger(from) ||
+            !Number.isInteger(to) ||
+            from < 0 ||
+            to < 0 ||
+            from >= setlist.items.length ||
+            to >= setlist.items.length
+          ) {
+            throw new Error("cannot move item out of bounds");
+          }
+          const [item] = setlist.items.splice(from, 1);
+          setlist.items.splice(to, 0, item);
+          return clone(setlist);
+        }
+        case "import_logo":
+          return `fake-${Math.random().toString(36).slice(2)}.png`;
+        case "remove_logo":
+          return null;
+        case "plugin:path|resolve_directory":
+          return "/fake-app-data";
+        case "plugin:path|join":
+          return (args.paths as string[]).join("/");
+        case "plugin:fs|read_file": {
+          const name = String(args.path).split("/").pop() ?? "";
+          const bytes = state.logoFiles[name];
+          if (!bytes) throw new Error("No such file or directory");
+          return bytes;
+        }
+        default:
+          throw new Error(`Unsupported fake command: ${cmd}`);
+      }
+    };
+
+    (window as any).__TAURI_INTERNALS__ = { invoke };
+    (window as any).__STAGESHEET_FAKE__ = {
+      saveSetlistCalls: () => state.saveSetlistCalls,
+      setFailSaveSetlistAt: (call: number | null) => {
+        state.failSaveSetlistAt = call;
+      },
+      setFailDeleteSetlist: (value: boolean) => {
+        state.failDeleteSetlist = value;
+      },
+      snapshot: () =>
+        clone({
+          artists: state.artists,
+          songs: state.songs,
+          setlists: state.setlists,
+        }),
+    };
+  }, seed);
+  await page.goto("/");
+  await expect(page.locator("#setlist-sheet")).toBeVisible();
+}
+
+export async function enterArtist(
+  page: Page,
+  artistId: string,
+  landingVisible = true,
+): Promise<void> {
+  if (landingVisible) {
+    await page
+      .locator(`.landing-row[data-artist-id="${artistId}"] .landing-artist`)
+      .click();
+    await expect(page.locator("#landing-overlay")).toBeHidden();
+  } else {
+    await page.locator("#setlist-artist-filter").selectOption(artistId);
+  }
+}
+
+export async function selectSetlist(page: Page, setlistId: string): Promise<void> {
+  await page.locator("#setlist-select").selectOption(setlistId);
+  await expect(page.locator("#setlist-select")).toHaveValue(setlistId);
+}
+
+export async function fakeSnapshot(page: Page): Promise<{
+  artists: Artist[];
+  songs: Song[];
+  setlists: Setlist[];
+}> {
+  return page.evaluate(() => (window as any).__STAGESHEET_FAKE__.snapshot());
+}

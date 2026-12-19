@@ -21,8 +21,8 @@ else
   fi
 fi
 
-echo "pre-push: npm run build"
-npm run build
+echo "pre-push: npm test"
+npm test
 
 echo "pre-push: npm run test:rust"
 npm run test:rust

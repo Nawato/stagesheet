@@ -90,10 +90,10 @@ Apply the lens matching the change; full rounds cover all three:
   supply-chain risk noted.
 - **Quality:** types and boundaries, duplication, readability; names short,
   precise, behavior-focused, following existing patterns (`resolve*`,
-  `build*`, `render*`, `format*`); new behavior covered by Rust tests
-  (frontend behavior by manual QA until the test-harness issue lands); no
-  dead code, debug logs, or commented-out code; docs synced in the same
-  commit.
+  `build*`, `render*`, `format*`); new behavior covered by Rust tests and,
+  where practical, Vitest/Playwright coverage (desktop/paper QA stays
+  manual); no dead code, debug logs, or commented-out code; docs synced in
+  the same commit.
 - **Correctness:** `SKILL.md` contract (serde defaults/legacy load,
   save-only validation bounds); Rust-computed durations including break
   seconds; artist identity (dangling/unfiled resolution, scope membership);
@@ -105,6 +105,10 @@ Apply the lens matching the change; full rounds cover all three:
 ## Gates
 
 - `npm run build` (TypeScript strict + Vite) must pass.
+- `npm test` must pass: Vitest unit tests and Playwright Chromium E2E against
+  the production frontend (degraded no-backend smoke + an in-memory Tauri IPC
+  fake for feature flows). Install the browser once with
+  `npx playwright install chromium`.
 - `npm run test:rust` from the root (or `cargo test` in `src-tauri`) must
   pass; the `tauri` crate needs the `webkit2gtk-4.1` system libraries to
   compile even for pure model tests (prerequisites in `README.md`).
