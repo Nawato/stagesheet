@@ -476,8 +476,9 @@ Open gaps from this audit (file as follow-up issues; not fixed in #21):
 Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
 
 - Physical-paper QA + cross-engine checks — #1 (owner-tested 2026-12-19 on
-  WebKitGTK/WKWebView/WebView2; see the development-plan checklist). Pending desktop QA
-  (Features 27/28/30/31) — #2. Split helper fixed, desktop QA pending — #3.
+  WebKitGTK/WKWebView/WebView2; see the development-plan checklist).
+  Pending desktop QA (Features 27/28/30/31) — #2. Split helper fixed,
+  desktop QA pending — #3.
   Vector PDF via `typst` — #4.
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
