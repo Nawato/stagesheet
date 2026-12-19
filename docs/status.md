@@ -77,6 +77,10 @@ commit as each change.
 - Plain-text export: the Export menu also saves a `.txt` running order from
   the current draft (sheet-options visibility mirrored, no per-song artist,
   no preflight, open-after-export honored); Markdown is deferred.
+- Per-song setlist history: library rows show `in N setlists · last setlist
+  <date>` on their own meta line, derived at render from saved setlists by
+  song id (unsaved draft excluded, undated setlists count without a date,
+  never labelled "played").
 - Per-artist workspace scoping with a landing page for artist
   creation/selection/management (name + logo image, or a selection
   list with thumbnails and song/setlist counts plus per-row Edit/Delete and
@@ -305,6 +309,6 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   Feature 27 items #19, stale README backup docs #20, a11y conformance target
   #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
-  #25 preflight, and #26 text export implemented above): per-song
-  setlist history #27, capo field #28, reverse song lookup #29, date-grouped
-  setlist picker #30, duplicate-title warning #31, starter templates #32.
+  #25 preflight, #26 text export, and #27 per-song history implemented
+  above): capo field #28, reverse song lookup #29, date-grouped setlist
+  picker #30, duplicate-title warning #31, starter templates #32.

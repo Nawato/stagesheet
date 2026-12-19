@@ -104,7 +104,8 @@ StageSheet is artist-first:
   tuning" filter — all view-only. Rows offer Add, Duplicate, inline **Edit**
   (stable id, same validation), and Delete with confirmation. **Paste
   titles** bulk-adds a pasted title list (one per line) after a
-  new/already-here preview, in the active artist scope only.
+  new/already-here preview, in the active artist scope only. Rows also show
+  setlist history (`in N setlists · last setlist …`) from saved setlists.
 - Saves require an artist: new songs auto-assign the scope artist, legacy
   unfiled records stay listable/restorable until filed (landing offer,
   Unfiled scope, or a setlist's **File under…**). Renaming an artist never

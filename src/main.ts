@@ -14,6 +14,7 @@ import {
   durationInputValue,
   formatBreakDuration,
   formatDuration,
+  formatGigDate,
   formatRuntime,
   parseDuration,
   setlistDurationSecs,
@@ -1189,6 +1190,17 @@ async function saveCurrent(
     renderScopePicker();
     renderSetlistSelect();
     renderFileUnder();
+    // renderLibrary rebuilds every row, which would drop keyboard focus to
+    // <body>; capture a row button or inline-editor field first and put it
+    // back on the rebuilt control (outside the list, focus is untouched).
+    const editorFocus = captureLibraryEditorFocus();
+    const rowButtonFocus = captureLibraryRowButtonFocus();
+    renderLibrary();
+    if (!restoreLibraryRowButtonFocus(rowButtonFocus)) {
+      if (editorFocus && !restoreLibraryEditorFocus(editorFocus)) {
+        pendingLibraryEditorFocus = editorFocus;
+      }
+    }
     renderSheet();
     await refreshLogoIfChanged();
 
@@ -3257,9 +3269,10 @@ function renderLibrary(): void {
     return;
   }
 
+  const histories = buildSongSetlistHistories();
   const fragment = document.createDocumentFragment();
   for (const song of ordered) {
-    fragment.append(buildLibraryRow(song));
+    fragment.append(buildLibraryRow(song, histories.get(song.id)));
   }
   songListEl.replaceChildren(fragment);
 }
@@ -3322,7 +3335,48 @@ function compareLibrarySongs(left: Song, right: Song, sort: SongSortKey): number
   return sort === "title" ? 0 : left.title.localeCompare(right.title);
 }
 
-function buildLibraryRow(song: Song): HTMLLIElement {
+interface SongSetlistHistory {
+  count: number;
+  latestDate: string | null;
+}
+
+/**
+ * Per-song setlist history derived from the saved setlists cache only (never
+ * the open draft): how many cached setlists contain the song id, and the
+ * latest date among them. Matching is by `Song.id` only; undated setlists
+ * count but contribute no date.
+ */
+function buildSongSetlistHistories(): Map<string, SongSetlistHistory> {
+  const histories = new Map<string, SongSetlistHistory>();
+  for (const setlist of setlists) {
+    const songIds = new Set<string>();
+    for (const item of setlist.items) {
+      if ("Song" in item) songIds.add(item.Song.id);
+    }
+    const date = setlist.date?.trim() || null;
+    for (const songId of songIds) {
+      const history = histories.get(songId) ?? { count: 0, latestDate: null };
+      history.count += 1;
+      if (date && (!history.latestDate || date > history.latestDate)) {
+        history.latestDate = date;
+      }
+      histories.set(songId, history);
+    }
+  }
+  return histories;
+}
+
+/** Truthful history label: setlists may be future plans, so never "played". */
+function formatSongSetlistHistory(
+  history: SongSetlistHistory | undefined,
+): string | null {
+  if (!history || history.count === 0) return null;
+  const count = `in ${history.count} ${history.count === 1 ? "setlist" : "setlists"}`;
+  const date = history.latestDate ? formatGigDate(history.latestDate) : null;
+  return date ? `${count} · last setlist ${date}` : count;
+}
+
+function buildLibraryRow(song: Song, history: SongSetlistHistory | undefined): HTMLLIElement {
   const row = el("li", "song-item");
   const editor = libraryEditor;
   const editing = editor !== null && editor.songId === song.id;
@@ -3344,6 +3398,12 @@ function buildLibraryRow(song: Song): HTMLLIElement {
   ].filter((part): part is string => Boolean(part));
   if (metaParts.length > 0) {
     info.append(el("span", "song-item-meta", metaParts.join(" · ")));
+  }
+  // History gets its own line: the pane is narrow enough that appending it
+  // to the meta line would ellipsis-truncate the date away.
+  const historyText = formatSongSetlistHistory(history);
+  if (historyText) {
+    info.append(el("span", "song-item-meta", historyText));
   }
 
   const actions = el("div", "song-item-actions");
@@ -4895,6 +4955,43 @@ function focusLibraryEditButton(songId: string): void {
     }
   }
   songSearch.focus();
+}
+
+/** Focused library row action to restore after an unrelated library re-render. */
+interface LibraryRowButtonFocusTarget {
+  songId: string;
+  actionIndex: number;
+}
+
+/** Remembers a focused row button (Add/Copy/Edit/Remove) before a re-render. */
+function captureLibraryRowButtonFocus(): LibraryRowButtonFocusTarget | null {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLButtonElement) || !songListEl.contains(active)) return null;
+
+  const row = active.closest<HTMLLIElement>("li.song-item");
+  const songId = row
+    ?.querySelector<HTMLButtonElement>("button[data-edit-song-id]")
+    ?.dataset.editSongId;
+  if (!row || !songId) return null;
+
+  const actions = [...row.querySelectorAll<HTMLButtonElement>(".song-item-actions button")];
+  const actionIndex = actions.indexOf(active);
+  return actionIndex >= 0 ? { songId, actionIndex } : null;
+}
+
+/** Restores a remembered row button once its row is rebuilt and enabled. */
+function restoreLibraryRowButtonFocus(target: LibraryRowButtonFocusTarget | null): boolean {
+  if (!target) return false;
+  for (const button of songListEl.querySelectorAll<HTMLButtonElement>("button[data-edit-song-id]")) {
+    if (button.dataset.editSongId !== target.songId) continue;
+    const action = button
+      .closest("li.song-item")
+      ?.querySelectorAll<HTMLButtonElement>(".song-item-actions button")[target.actionIndex];
+    if (!action || action.disabled) return false;
+    action.focus();
+    return true;
+  }
+  return false;
 }
 
 /**
