@@ -383,7 +383,8 @@ setlists shrink the table via a single `zoom` rather than reflowing.
 - **Do** keep `#setlist-sheet` and every page frame at `#000` on `#fff`, with
   `color-scheme: light` and no tint, radius, or shadow.
 - **Do** hold every interactive target to 44px and show the 3px blue focus ring
-  at 2px offset.
+  at 2px offset. (Conformance target: WCAG 2.2 AA for app chrome — see
+  `PRODUCT.md`; the printed sheet is excluded.)
 - **Do** use the serif only at 26px or larger, and only for the brand and dialog
   headings.
 - **Do** set numbers, durations, and dates in tabular numerals.
