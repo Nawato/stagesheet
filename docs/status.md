@@ -426,6 +426,18 @@ commit as each change.
 - Accessibility conformance target + audit (#21): `PRODUCT.md` now records
   WCAG 2.2 AA for app chrome (printed/exported sheet excluded — see the audit
   table below). Docs-only; open gaps are listed as follow-ups, not fixed here.
+- Custom confirm dialogs (#41): all six native `window.confirm` sites
+  migrated to `showConfirmDialog` on the `showChoiceDialog` machinery —
+  dirty-discard (incl. picker/New/scope-switch/landing-entry guards),
+  setlist delete/discard, library song remove, artist delete, backup
+  restore, and the unfiled-assignment offer — with safe-default **Cancel**
+  focus, inert background, focus trap/restore, and Escape = cancel; message
+  copy (counts/consequences) verbatim, destructive confirm labels per site.
+  Native confirm cannot be verified in desktop webviews from the test
+  environment and broke the house dialog pattern, so it is banned by
+  `SKILL.md`. Playwright now drives the real dialog (`#19` discard-cancel,
+  `#41` library-delete cancel+confirm); desktop focus behaviour stays
+  unverified like the other custom dialogs. No model/storage/IPC change.
 
 ### Accessibility audit (#21, 2026-12-19)
 
@@ -440,7 +452,7 @@ real webview/assistive technology. Text-contrast ratios were computed from the
 | Landing overlay: modal semantics, background `inert`, focus entry/exit, Escape | `index.html` `#landing-card` (`role="dialog"`, `aria-modal`, `aria-labelledby`); `syncLandingInert`/`renderLanding`/`closeLanding`/`enterScope` in `main.ts` (header/main inert, first control focused, focus returns to the scope switcher, Escape closes a reopened landing, open edit draft cancels first) | Pass in code; Unverified — desktop QA (real `inert`/focus in WebKitGTK/WebView2) |
 | Choice dialogs (`showChoiceDialog`): initial focus, trap, Escape/Enter, `aria-modal` | `main.ts` `showChoiceDialog` (`role`/`aria-modal`/`aria-labelledby`/`aria-describedby`, header/main + landing inert, initial focus on Keep, Tab trap + focus-in guard, Escape always keeps, Enter keeps unless confirm was Tabbed to, `restoreFocus` on close) | Pass in code; desktop focus behaviour Unverified |
 | List dialogs (`showListDialog`: templates #32, reverse lookup #29) | `main.ts` `showListDialog` (same inert/trap/restore machinery, Escape/cancel resolve null, entry `aria-current`) | Pass in code; desktop focus behaviour Unverified |
-| Discard/delete/restore/assign confirms | `window.confirm` in `confirmDiscard` (also the scope-switch dirty guard in `switchScope`), `deleteCurrent`, `deleteLibrarySong`, `deleteArtist`, `restoreLibrary`, `maybeOfferUnfiledAssignment` | Gap — native confirm focus/announcement behaviour unverified in the desktop webviews and inconsistent with the custom dialog pattern |
+| Discard/delete/restore/assign confirms | Migrated in #41 to `showConfirmDialog` on the `showChoiceDialog` machinery (`confirmDiscard` incl. picker/New/scope-switch/landing-entry guards, `deleteCurrent`, `deleteLibrarySong`, `deleteArtist`, `restoreLibrary`, `maybeOfferUnfiledAssignment`); no native `window.confirm` remains | Pass in code; desktop focus behaviour Unverified (as for the other custom dialogs) |
 | Export menu: keyboard, Escape returns focus | `index.html` Export button (`aria-haspopup="menu"`, `aria-expanded`, `aria-controls`) + `role="menu"`/`menuitem` items; `openExportMenu`/`closeExportMenu`/`focusExportMenuItem` in `main.ts` (Arrow/Home/End, Escape returns focus to Export, Tab/outside closes) | Pass |
 | Inline editors — labels | `index.html` `label for=` on all static fields; dynamic fields via `labeledField`/`textField` (wrapping `<label>`) and `htmlFor` labels in the landing create/edit forms (`buildLandingCreateForm`, `buildLandingArtistEditForm`) | Pass |
 | Inline library/artist editors — focus, Escape, validation | `buildLibraryEditor`/`focusLibraryEditor`/`cancelLibraryEditor`/`focusLibraryEditButton` in `main.ts` (first input focused, Escape cancels back to Edit, invalid fields get `aria-invalid` + status + focus, focus memory across re-renders); `cancelArtistEdit` returns focus to the artist Edit button | Pass |
@@ -460,9 +472,10 @@ Open gaps from this audit (file as follow-up issues; not fixed in #21):
 
 1. Non-text contrast: `--line`/`--line-strong`/danger borders under 3:1 (1.4.11).
 2. Focus loss on running-order reorder/remove (`moveItem`/`removeItem` → `renderItems`).
-3. Native `window.confirm` paths (discard/scope-switch guard, deletes, restore,
-   unfiled assignment) — verify in desktop webviews or migrate to the custom
-   dialog pattern with `restoreFocus`.
+3. ~~Native `window.confirm` paths (discard/scope-switch guard, deletes, restore,
+   unfiled assignment)~~ — migrated to the custom dialog pattern with
+   `restoreFocus` in #41 (desktop-webview focus behaviour remains unverified,
+   as for the other custom dialogs).
 4. Status announcements: assertive errors, repeated identical messages, dirty
    badge liveness, and a scope-switch status naming the new scope.
 5. Item song-duration validation without `aria-invalid` (`buildSongItem`).

@@ -298,6 +298,26 @@ export async function enterArtist(
   } else {
     await page.locator("#setlist-artist-filter").selectOption(artistId);
   }
+  await cancelUnfiledAssignOffer(page);
+}
+
+/**
+ * Scope entry offers to assign truly unfiled records (#41: custom dialog, no
+ * longer a native confirm Playwright would auto-dismiss). Decline it when it
+ * appears — the pre-migration harness behaviour — so specs start from a
+ * settled workspace. Seeds without unfiled records simply time out the wait.
+ */
+export async function cancelUnfiledAssignOffer(page: Page): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: "Assign unfiled records?" });
+  const appeared = await dialog
+    .waitFor({ state: "visible", timeout: 2000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!appeared) return;
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(dialog).toBeHidden();
 }
 
 export async function selectSetlist(page: Page, setlistId: string): Promise<void> {
