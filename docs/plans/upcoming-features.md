@@ -2319,6 +2319,35 @@ follow-up), and physical print/PDF QA (no desktop session).
   library/editor artist labels are unchanged. Static review confirms all four
   paths share the single `renderSetlistSheet` builder.
 
+## Runtime target (issue #24) — Done
+
+Persisted optional `target_runtime_secs` on `Setlist` (`#[serde(default)]`,
+missing → none; save-only bound `1..=36000` in `Setlist::validate`, mirroring
+breaks). Backup schema stays 1 (missing restores as null, oversized passes
+through to per-record Rust save failure; older builds drop the field). The
+editor meta area takes an `mm:ss` target (empty = none, breaks included) and
+the summary reports under/over/on target in words with the target value —
+editor chrome only, never printed. Duplication copies the target; the sheet,
+print, and export paths are untouched.
+
+### Shipped notes
+
+Normalization covers create/clone/adopt/save/delete-artist/unfiled-assignment
+cache paths (`normalizeTargetRuntimeSecs` in `types.ts`); the editor commits
+on change and pre-commits on save (focused-field Ctrl/Cmd+S safe), invalid
+input leaves the model untouched. Zero is rejected (empty means no target).
+Deferred minors from review, with reasons: stale invalid feedback while
+retyping (mirrors existing break/song fields — fix consistently in a later
+slice); rounded total vs second-precise delta (existing summary style kept,
+delta stays precise); uncommitted invalid text discarded on setlist switch
+(mirrors break fields).
+
+Reviewed 2026-12-19: UX/UI designer, frontend developer, Rust/Tauri backend
+developer, software architect, end-user; majors/minors fixed (normalization
+spreads, zero rejection, summary target value, label/hint, docs sync),
+re-reviews approved; waived: stale invalid feedback, rounded-vs-precise
+formatting, switch-discard of invalid target text (reasons above).
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`

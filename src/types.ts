@@ -154,6 +154,16 @@ export function withPageModeDefaults(mode?: PageMode | string | null): PageMode 
   return mode === "Multiple" ? "Multiple" : "Single";
 }
 
+/**
+ * Normalizes a missing target runtime to `null`. Present values pass through
+ * untouched, so an oversized legacy value still loads and fails on next save.
+ */
+export function normalizeTargetRuntimeSecs(
+  value: number | null | undefined,
+): number | null {
+  return value ?? null;
+}
+
 export interface Setlist {
   id: string;
   title: string;
@@ -166,6 +176,12 @@ export interface Setlist {
   sheet_options?: SheetOptions;
   /** Missing in pre-Feature-5 files; use `withPageModeDefaults` when loading. */
   page_mode?: PageMode;
+  /**
+   * Optional target runtime in seconds, `1..=MAX_TARGET_RUNTIME_SECS` on
+   * save; editor chrome only, never printed. Missing in old files; use
+   * `normalizeTargetRuntimeSecs` when loading/cloning/restoring.
+   */
+  target_runtime_secs?: number | null;
   /**
    * The setlist's own artist record reference; `null` means unfiled.
    * Normalize with `normalizeArtistId` when loading/cloning/restoring.
@@ -185,5 +201,7 @@ export const DEFAULT_LOGO_WIDTH_MM = 40;
 
 /** Mirrors the Rust validation bounds in `models.rs`. */
 export const MAX_BREAK_SECS = 36_000;
+/** Largest accepted per-setlist target runtime, in seconds (600 minutes). */
+export const MAX_TARGET_RUNTIME_SECS = 36_000;
 export const MAX_BREAK_LABEL_CHARS = 24;
 export const MAX_COMMENT_CHARS = 140;

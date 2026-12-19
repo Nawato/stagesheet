@@ -46,7 +46,7 @@ import type {
 /**
  * Envelope version written by this build. Bump when the payload shape changes.
  * The artists array is additive and stays schema 1, like tuning, sheet options,
- * page mode, and break seconds before it.
+ * page mode, target runtime, and break seconds before it.
  */
 export const BACKUP_SCHEMA_VERSION = 1;
 
@@ -320,6 +320,14 @@ function normalizeSetlist(value: unknown): Setlist {
     sheet_options: normalizeSheetOptions(value.sheet_options),
     page_mode: withPageModeDefaults(
       typeof value.page_mode === "string" ? value.page_mode : null,
+    ),
+    // Additive like page_mode: missing in older backups restores as null
+    // (no target), and the u32 ceiling keeps oversized legacy values loading
+    // so Rust validation reports them on save instead of dropping them here.
+    target_runtime_secs: optionalInteger(
+      value.target_runtime_secs,
+      0xffffffff,
+      "target_runtime_secs",
     ),
     artist_id: optionalArtistId(value.artist_id),
     // Rust defaults missing timestamps to now; mirror that here so the typed

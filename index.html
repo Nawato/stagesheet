@@ -241,6 +241,22 @@
                 <input id="setlist-date" type="date" />
               </div>
             </div>
+            <div class="field-row">
+              <div class="field field-target">
+                <label for="setlist-target-runtime">Target runtime</label>
+                <input
+                  id="setlist-target-runtime"
+                  type="text"
+                  placeholder="60:00"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  aria-describedby="setlist-target-hint"
+                />
+              </div>
+              <p id="setlist-target-hint" class="field-hint">
+                Optional — includes breaks; leave empty for none.
+              </p>
+            </div>
           </div>
 
           <div class="setlist-fileunder" id="setlist-fileunder" hidden>

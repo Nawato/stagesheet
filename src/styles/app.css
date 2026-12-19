@@ -493,6 +493,17 @@ input[type="file"]::file-selector-button {
   flex: 0 1 168px !important;
 }
 
+.field-target {
+  flex: 0 1 168px !important;
+}
+
+.field-hint {
+  align-self: flex-end;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
 .field-grow {
   flex: 1 1 auto;
 }
@@ -939,7 +950,8 @@ input[type="file"]::file-selector-button {
   padding: 7px 9px;
 }
 
-.item-field input.is-invalid {
+.item-field input.is-invalid,
+.setlist-meta input.is-invalid {
   border-color: var(--danger);
 }
 

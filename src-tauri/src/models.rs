@@ -40,6 +40,14 @@ pub const MAX_COMMENT_CHARS: usize = 140;
 /// oversized values still load and only fail on their next save.
 pub const MAX_BREAK_SECS: u32 = 36_000;
 
+/// Largest accepted per-setlist target runtime, in seconds (600 minutes).
+///
+/// A set target must be at least 1 second (empty/`None` means no target).
+/// Mirrors the break cap. Enforced in `validate()` so old files with
+/// out-of-range values still load and only fail on their next save. Editor
+/// chrome only: the target never prints on the sheet.
+pub const MAX_TARGET_RUNTIME_SECS: u32 = 36_000;
+
 /// Multiplier used to migrate the pre-Feature-17 minute-only break payload.
 const LEGACY_BREAK_MINS_TO_SECS: u32 = 60;
 
@@ -512,6 +520,11 @@ pub struct Setlist {
     /// Missing in pre-Feature-5 files; defaults to the single-page cap.
     #[serde(default)]
     pub page_mode: PageMode,
+    /// Optional target runtime in seconds for the editor summary; missing in
+    /// old files -> `None` (no target). `1..=MAX_TARGET_RUNTIME_SECS` is
+    /// checked in `validate()`. Editor chrome only, never printed.
+    #[serde(default)]
+    pub target_runtime_secs: Option<u32>,
     /// Artist record reference. Declared by Feature 14 and wired into the editor
     /// and header picker by Feature 16; missing in older files -> `None`
     /// (unlocked). Dangling ids resolve as unlocked, never as a save error.
@@ -535,6 +548,7 @@ impl Setlist {
             logo: LogoConfig::default(),
             sheet_options: SheetOptions::default(),
             page_mode: PageMode::default(),
+            target_runtime_secs: None,
             artist_id: None,
             created_at: now,
             updated_at: now,
@@ -590,6 +604,14 @@ impl Setlist {
         }
 
         self.logo.validate()?;
+
+        if let Some(target) = self.target_runtime_secs {
+            if target == 0 || target > MAX_TARGET_RUNTIME_SECS {
+                return Err(format!(
+                    "target runtime must be between 1 and {MAX_TARGET_RUNTIME_SECS} seconds (600 minutes)"
+                ));
+            }
+        }
 
         for item in &self.items {
             item.validate()?;
@@ -866,6 +888,88 @@ mod tests {
 
         let setlist: Setlist = serde_json::from_value(legacy).expect("pre-feature setlist parses");
         assert_eq!(setlist.page_mode, PageMode::Single);
+    }
+
+    #[test]
+    fn target_runtime_round_trips_with_and_without_a_target() {
+        let without_target = sample_setlist();
+        assert_eq!(without_target.target_runtime_secs, None);
+        let json = serde_json::to_string(&without_target).expect("serialize without target");
+        assert!(json.contains("\"target_runtime_secs\":null"));
+        assert_eq!(
+            serde_json::from_str::<Setlist>(&json).expect("deserialize without target"),
+            without_target
+        );
+
+        let mut with_target = sample_setlist();
+        with_target.target_runtime_secs = Some(3600);
+        let json = serde_json::to_string(&with_target).expect("serialize with target");
+        assert!(json.contains("\"target_runtime_secs\":3600"));
+        assert_eq!(
+            serde_json::from_str::<Setlist>(&json).expect("deserialize with target"),
+            with_target
+        );
+    }
+
+    #[test]
+    fn legacy_setlist_without_target_runtime_loads_as_none() {
+        let legacy = serde_json::json!({
+            "id": Uuid::new_v4(),
+            "title": "Old Gig",
+            "venue": null,
+            "date": null,
+            "items": [],
+            "logo": {
+                "file_name": null,
+                "width_mm": 40.0,
+                "alignment": "Center"
+            }
+        });
+
+        let setlist: Setlist = serde_json::from_value(legacy).expect("pre-feature setlist parses");
+        assert_eq!(setlist.target_runtime_secs, None);
+    }
+
+    #[test]
+    fn validation_bounds_target_runtime() {
+        let mut setlist = Setlist::new("Gig");
+
+        setlist.target_runtime_secs = None;
+        assert!(setlist.validate().is_ok(), "no target is allowed");
+
+        for target in [1, MAX_TARGET_RUNTIME_SECS] {
+            setlist.target_runtime_secs = Some(target);
+            assert!(setlist.validate().is_ok(), "{target} seconds is allowed");
+        }
+
+        setlist.target_runtime_secs = Some(0);
+        assert!(
+            setlist.validate().is_err(),
+            "zero is not a target (empty means no target)"
+        );
+
+        for target in [MAX_TARGET_RUNTIME_SECS + 1, u32::MAX] {
+            setlist.target_runtime_secs = Some(target);
+            assert!(setlist.validate().is_err(), "{target} seconds is too long");
+        }
+    }
+
+    #[test]
+    fn oversized_legacy_target_runtime_loads_but_fails_validation() {
+        let legacy = serde_json::json!({
+            "id": Uuid::new_v4(),
+            "title": "Old Gig",
+            "target_runtime_secs": MAX_TARGET_RUNTIME_SECS + 1,
+        });
+
+        let setlist: Setlist =
+            serde_json::from_value(legacy).expect("oversized target still loads");
+        assert_eq!(
+            setlist.target_runtime_secs,
+            Some(MAX_TARGET_RUNTIME_SECS + 1)
+        );
+        assert!(setlist.validate().is_err(), "next save must fail");
+        assert!(setlist.validate_for_save(true).is_err(), "save must fail");
     }
 
     #[test]

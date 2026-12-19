@@ -90,6 +90,7 @@ pub struct Setlist {
     pub logo: LogoConfig,            // serde alias: logo_config; per-setlist geometry
     pub sheet_options: SheetOptions, // missing in old files -> all true
     pub page_mode: PageMode,         // missing in old files -> Single
+    pub target_runtime_secs: Option<u32>, // missing in old files -> None = no target; editor chrome only, never printed
     pub artist_id: Option<uuid::Uuid>, // setlist's own artist; missing -> None = unlocked
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
@@ -170,7 +171,7 @@ Serde notes:
   fresh UUID + timestamps; `items` deep-copied (snapshot song ids kept);
   `venue`, `date`, logo config (file name shared, never copied —
   `remove_logo` keeps a file while any setlist/artist references it),
-  `sheet_options`, `page_mode`, `artist_id` copied. Titles `X` →
+  `sheet_options`, `page_mode`, `target_runtime_secs`, `artist_id` copied. Titles `X` →
   `X (copy)` → `X (copy 2)`: source trimmed, existing suffix stripped, base
   re-trimmed, blank → `Untitled setlist`; candidates compared trimmed and
   case-insensitively over stored titles. A dirty editor saves first; save
@@ -279,6 +280,14 @@ Serde notes:
   serializes by variant name (`"Single"` / `"Multiple"`), and `Single` is the
   `Default`, so pre-Feature-5 files keep the single-A4 cap they were saved with.
   Unknown or differently-cased values are rejected, not coerced.
+- `Setlist.target_runtime_secs` carries a field-level `#[serde(default)]`:
+  missing in old files and backups loads as `None` (no target). `Some(v)`
+  requires `1 <= v <= 36000` in `Setlist::validate` (save-only, like breaks),
+  so out-of-range legacy values load but fail the next save. Editor chrome only —
+  the sheet, print, and export never show it. The saved-runtime status uses the
+  Rust `setlist_duration` total; the editor summary (and therefore the
+  under/over comparison) mirrors the same sum in TS (`setlistDurationSecs`,
+  breaks included).
 - `Song.tuning` and `Break.label` are trimmed in both directions;
   whitespace-only values serialize as `null` and deserialize as `None`, so
   pre-feature files stay equal to new ones. Comments (`Song.notes`,
@@ -290,7 +299,8 @@ Serde notes:
   `Song::validate()` — title non-empty, `tuning` ≤ 24 chars, `notes`
   (song "Comment") ≤ 140; `Artist::validate()` — name non-empty after trim
   plus the shared `LogoConfig` rules; `Setlist::validate()` — title
-  non-empty, logo width 10..=80 mm + plain file name, every item validated;
+  non-empty, logo width 10..=80 mm + plain file name, `target_runtime_secs`
+  in `1..=36000` when set, every item validated;
   `SetlistItem::validate()` — songs delegate to `Song::validate()`, breaks
   require `duration_secs` ∈ `0..=36000`, `label` ≤ 24, `note` (break
   "Comment") ≤ 140. Oversized legacy break values load but fail save.
@@ -302,7 +312,9 @@ Serde notes:
   `withPageModeDefaults()` normalize missing fields to visible / `"Single"`;
   run setlists through the helpers on load/clone. `normalizeArtistId()` maps
   missing/blank `artist_id` → `null` on load, adoption, cloning, saving, and
-  restore. `src/artists.ts` holds `resolveArtistName()` (display/search/
+  restore. `normalizeTargetRuntimeSecs()` maps a missing target → `null` on
+  the same paths (present values pass through; Rust bounds them on save).
+  `src/artists.ts` holds `resolveArtistName()` (display/search/
   sort), `resolveArtistForSong()` (counts, scope identity, Unfiled bucket),
   and `resolveSetlistLogo()` (own file → artist file → none, geometry always
   `setlist.logo`; preview/print/export). `BreakItem.duration_secs` is the
@@ -603,8 +615,8 @@ model fields are snake_case.
   (`normalizeArtist()` mirrors the Rust name trim/logo defaults);
   `song.artist_id` / `setlist.artist_id` normalize missing/blank → `null`;
   restore never requires the artist to exist (dangling ids stay loadable);
-  an older build restoring such a file drops `Setlist.artist_id` but keeps
-  the setlist.
+  an older build restoring such a file drops `Setlist.artist_id` (and
+  `target_runtime_secs`) but keeps the setlist.
 
 - Restore semantics: upsert by `id`; records with the same IDs are overwritten,
   nothing else is deleted. Structurally malformed records are skipped and

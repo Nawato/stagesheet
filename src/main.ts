@@ -43,8 +43,10 @@ import {
   MAX_BREAK_LABEL_CHARS,
   MAX_BREAK_SECS,
   MAX_COMMENT_CHARS,
+  MAX_TARGET_RUNTIME_SECS,
   normalizeArtistId,
   normalizeSetlistItems,
+  normalizeTargetRuntimeSecs,
   withPageModeDefaults,
   withSheetDefaults,
 } from "./types";
@@ -322,6 +324,7 @@ const pasteCancelButton = byId<HTMLButtonElement>("paste-cancel-button");
 const titleInput = byId<HTMLInputElement>("setlist-title");
 const venueInput = byId<HTMLInputElement>("setlist-venue");
 const dateInput = byId<HTMLInputElement>("setlist-date");
+const targetRuntimeInput = byId<HTMLInputElement>("setlist-target-runtime");
 const setlistFileUnderRow = byId<HTMLDivElement>("setlist-fileunder");
 const setlistFileUnderSelect = byId<HTMLSelectElement>("setlist-fileunder-select");
 const setlistFileUnderNote = byId<HTMLParagraphElement>("setlist-fileunder-note");
@@ -493,6 +496,18 @@ function bindEvents(): void {
     current.date = dateInput.value || null;
     markDirty();
     renderSheet();
+  });
+  targetRuntimeInput.addEventListener("change", () => {
+    if (!current || captureGuard()) return;
+    const committed = commitTargetRuntimeInput();
+    if (!committed.ok) {
+      setStatus(committed.error, "error");
+      return;
+    }
+    if (committed.changed) {
+      markDirty();
+      renderSummary();
+    }
   });
   setlistFileUnderSelect.addEventListener("change", () => {
     const value = setlistFileUnderSelect.value;
@@ -769,6 +784,7 @@ function createDraft(): Setlist {
     },
     sheet_options: { ...DEFAULT_SHEET_OPTIONS },
     page_mode: DEFAULT_PAGE_MODE,
+    target_runtime_secs: null,
     artist_id: null,
     created_at: now,
     updated_at: now,
@@ -784,6 +800,7 @@ function cloneSetlist(setlist: Setlist): Setlist {
     logo: { ...setlist.logo },
     sheet_options: withSheetDefaults(setlist.sheet_options),
     page_mode: withPageModeDefaults(setlist.page_mode),
+    target_runtime_secs: normalizeTargetRuntimeSecs(setlist.target_runtime_secs),
     artist_id: normalizeArtistId(setlist.artist_id),
   };
 }
@@ -813,6 +830,7 @@ function adoptLoadedState(
     items: normalizeSetlistItems(setlist.items),
     sheet_options: withSheetDefaults(setlist.sheet_options),
     page_mode: withPageModeDefaults(setlist.page_mode),
+    target_runtime_secs: normalizeTargetRuntimeSecs(setlist.target_runtime_secs),
     artist_id: normalizeArtistId(setlist.artist_id),
   }));
   sortSetlists();
@@ -1058,6 +1076,20 @@ async function saveCurrent(
   }
   titleInput.value = current.title;
 
+  // Like break durations below, `change` does not fire for Ctrl/Cmd+S while
+  // the target field still has focus, so commit its raw text before saving.
+  const targetCommitted = commitTargetRuntimeInput();
+  if (!targetCommitted.ok) {
+    targetRuntimeInput.focus();
+    lastSaveError = targetCommitted.error;
+    setStatus(targetCommitted.error, "error");
+    return false;
+  }
+  if (targetCommitted.changed) {
+    markDirty();
+    renderSummary();
+  }
+
   // Commit every rendered break field before the backend call. `change` does
   // not fire for Ctrl/Cmd+S while the field still has focus, so validating only
   // the raw text would save the previous model value.
@@ -1123,7 +1155,11 @@ async function saveCurrent(
 
   try {
     const saved = await api.saveSetlist(current);
-    const savedSetlist = { ...saved, artist_id: normalizeArtistId(saved.artist_id) };
+    const savedSetlist = {
+      ...saved,
+      artist_id: normalizeArtistId(saved.artist_id),
+      target_runtime_secs: normalizeTargetRuntimeSecs(saved.target_runtime_secs),
+    };
     current = savedSetlist;
     dirty = false;
     dirtyIndicator.hidden = true;
@@ -1252,7 +1288,7 @@ async function duplicateCurrent(): Promise<void> {
     const sourceTitle = current.title.trim() || "Untitled setlist";
     const now = new Date().toISOString();
     // `cloneSetlist` deep-copies items, logo config, sheet options, page mode,
-    // and artist id. Song snapshot ids stay as values, not references.
+    // target runtime, and artist id. Song snapshot ids stay as values, not references.
     const copy = cloneSetlist(current);
     copy.id = newId();
     copy.title = duplicateSetlistTitle(sourceTitle);
@@ -1383,6 +1419,7 @@ function syncCaptureLock(locked: boolean): void {
   titleInput.disabled = locked;
   venueInput.disabled = locked;
   dateInput.disabled = locked;
+  targetRuntimeInput.disabled = locked;
   setlistFileUnderSelect.disabled = locked;
   addBreakButton.disabled = locked;
   logoFileInput.disabled = locked;
@@ -2818,6 +2855,10 @@ function renderMeta(): void {
   titleInput.value = current.title;
   venueInput.value = current.venue ?? "";
   dateInput.value = current.date ?? "";
+  targetRuntimeInput.value = durationInputValue(
+    normalizeTargetRuntimeSecs(current.target_runtime_secs),
+  );
+  markFieldInvalid(targetRuntimeInput, false);
 
   const persisted = setlists.some((setlist) => setlist.id === current?.id);
   deleteSetlistButton.textContent = persisted ? "Delete" : "Discard";
@@ -3480,6 +3521,60 @@ function commitBreakDurationInput(
   return { ok: true, changed };
 }
 
+type TargetRuntimeCommit =
+  | { ok: true; changed: boolean }
+  | { ok: false; error: string };
+
+/**
+ * Validates the meta target field and commits its seconds to the model.
+ *
+ * Mirrors the break-duration commit: empty clears to no target, valid `mm:ss`
+ * text normalizes in place, and invalid or oversized input marks the field
+ * and leaves the model untouched. Used by the field's `change` handler and
+ * the pre-save pass, so Ctrl/Cmd+S cannot save a stale target.
+ */
+function commitTargetRuntimeInput(): TargetRuntimeCommit {
+  if (!current) {
+    return { ok: false, error: "No setlist is open to take a target runtime." };
+  }
+
+  const raw = targetRuntimeInput.value.trim();
+  if (!raw) {
+    markFieldInvalid(targetRuntimeInput, false);
+    const changed = normalizeTargetRuntimeSecs(current.target_runtime_secs) !== null;
+    current.target_runtime_secs = null;
+    return { ok: true, changed };
+  }
+
+  const parsed = parseBreakDuration(raw);
+  if (parsed === null) {
+    markFieldInvalid(targetRuntimeInput, true);
+    return {
+      ok: false,
+      error:
+        "Target runtime must use mm:ss (for example 60:00); leave it empty for no target.",
+    };
+  }
+  if (parsed === 0) {
+    markFieldInvalid(targetRuntimeInput, true);
+    return {
+      ok: false,
+      error: "Target runtime must be at least 0:01; leave it empty for no target.",
+    };
+  }
+  if (parsed > MAX_TARGET_RUNTIME_SECS) {
+    markFieldInvalid(targetRuntimeInput, true);
+    return { ok: false, error: "Target runtime must be at most 600:00 (10 hours)." };
+  }
+
+  markFieldInvalid(targetRuntimeInput, false);
+  const changed = current.target_runtime_secs !== parsed;
+  current.target_runtime_secs = parsed;
+  targetRuntimeInput.value = durationInputValue(parsed);
+
+  return { ok: true, changed };
+}
+
 function buildItemLead(label: string): HTMLSpanElement {
   const lead = el("span", "item-lead");
   lead.append(el("span", "item-number tabular", label));
@@ -3519,6 +3614,21 @@ function actionButton(
   return button;
 }
 
+/** Total-vs-target wording for the summary; `null` when no target is set. */
+function targetSummaryPart(
+  totalSecs: number,
+  targetSecs: number | null | undefined,
+): string | null {
+  const target = normalizeTargetRuntimeSecs(targetSecs);
+  if (target === null) return null;
+
+  const targetLabel = `target ${durationInputValue(target)}`;
+  if (totalSecs === target) return `on target · ${targetLabel}`;
+
+  const difference = formatBreakDuration(Math.abs(totalSecs - target));
+  return `${difference} ${totalSecs > target ? "over" : "under"} target · ${targetLabel}`;
+}
+
 function renderSummary(): void {
   if (!current) {
     setlistSummary.textContent = "";
@@ -3539,8 +3649,12 @@ function renderSummary(): void {
       ).length
     : 0;
 
+  const targetPart = targetSummaryPart(totalSecs, current.target_runtime_secs);
+
   if (current.items.length === 0) {
-    setlistSummary.textContent = "Empty running order";
+    setlistSummary.textContent = targetPart
+      ? `Empty running order · ${targetPart}`
+      : "Empty running order";
     return;
   }
 
@@ -3548,6 +3662,7 @@ function renderSummary(): void {
     `${songCount} ${songCount === 1 ? "song" : "songs"}`,
     breakCount > 0 ? `${breakCount} ${breakCount === 1 ? "break" : "breaks"}` : null,
     `${formatRuntime(totalSecs)} total`,
+    targetPart,
     mismatches > 0 && scope
       ? `${mismatches} ${mismatches === 1 ? "song" : "songs"} not by ${artistLabel(scope)}`
       : null,
@@ -6245,6 +6360,7 @@ async function deleteArtist(artist: Artist): Promise<void> {
           setlists[index] = {
             ...saved,
             artist_id: normalizeArtistId(saved.artist_id),
+            target_runtime_secs: normalizeTargetRuntimeSecs(saved.target_runtime_secs),
           };
         }
         // Key off the open draft's own assignment, not the cached record: a
@@ -7075,6 +7191,7 @@ async function maybeOfferUnfiledAssignment(scope: Artist): Promise<void> {
         setlists[index] = {
           ...saved,
           artist_id: normalizeArtistId(saved.artist_id),
+          target_runtime_secs: normalizeTargetRuntimeSecs(saved.target_runtime_secs),
         };
       }
       if (current?.id === saved.id) current = cloneSetlist(saved);

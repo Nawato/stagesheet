@@ -144,6 +144,8 @@ paper path. **Export** renders PDF/PNG at 300 dpi A4 (2480 px wide) with
 repeated header/footer, `Page N / M` in PDFs, and an "Open after export"
 option. Exported text is bitmap by design. Per-setlist column toggles and
 Single/Multiple page layout apply identically to preview, print, and export.
+The editor's optional target runtime compares the running total (breaks
+included) against the gig slot; it is never printed.
 Mechanics and engine caveats: `SKILL.md` "Sheet markup and CSS" / "Export".
 
 ## Tauri commands

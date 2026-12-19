@@ -40,7 +40,10 @@ commit as each change.
   length, comment), up/down + drag reorder, inline BPM/key/tuning editing,
   Comment fields for songs and breaks (max 140 chars) that render on the sheet,
   a `File under…` select while the setlist is unfiled, and logo upload with
-  per-setlist width/alignment controls. Oversized raster logos are downscaled on import;
+  per-setlist width/alignment controls. An optional target runtime (`mm:ss`,
+  editor chrome only, never printed) compares the running total — breaks
+  included — against the gig slot in the summary (under/over/on target).
+  Oversized raster logos are downscaled on import;
   SVG logos stay vector. The logo chain resolves only the image (setlist own →
   artist → none) in preview, print, and export; width and
   alignment always come from the setlist's own config, so the Logo slider and
@@ -55,10 +58,15 @@ commit as each change.
 - **Duplicate** sits beside **New** and turns the current setlist into a
   preset base: a dirty editor is saved first, then a deep copy is written under
   a fresh id and fresh timestamps. Venue, date, items, logo config (the file
-  name is shared, never copied), sheet options, page mode, and the setlist
-  artist are copied; the clean copy becomes current. Titles follow
-  `X` → `X (copy)` → `X (copy 2)` without stacking suffixes, and deleting one
-  copy keeps a logo the other still references.
+  name is shared, never copied), sheet options, page mode, target runtime,
+  and the setlist artist are copied; the clean copy becomes current. Titles
+  follow `X` → `X (copy)` → `X (copy 2)` without stacking suffixes, and
+  deleting one copy keeps a logo the other still references.
+- Paste-to-library bulk add: pasting a title list (one per line) reviews
+  new vs already-in-scope titles before writing through the normal
+  `save_song` path in the active artist scope (per-title failures continue
+  and report; editing, scope switches, and other library writes are refused
+  while a batch runs; Unfiled scope refuses with a reason).
 - Per-artist workspace scoping with a landing page for artist
   creation/selection/management (name + logo image, or a selection
   list with thumbnails and song/setlist counts plus per-row Edit/Delete and
@@ -286,7 +294,8 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   writes #16, dependency-light test crate #17, Feature 31 hint #18, waived
   Feature 27 items #19, stale README backup docs #20, a11y conformance target
   #21, Dependabot #22.
-- Suggested additions (2026-12-19): paste-to-library bulk add #23, runtime
-  target #24, preflight check #25, plain-text setlist export #26, per-song
+- Suggested additions (2026-12-19; #23 paste bulk add and #24 runtime target
+  implemented above): preflight check #25, plain-text setlist export #26,
+  per-song
   setlist history #27, capo field #28, reverse song lookup #29, date-grouped
   setlist picker #30, duplicate-title warning #31, starter templates #32.
