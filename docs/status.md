@@ -448,6 +448,15 @@ commit as each change.
   `SKILL.md`. Playwright now drives the real dialog (`#19` discard-cancel,
   `#41` library-delete cancel+confirm); desktop focus behaviour stays
   unverified like the other custom dialogs. No model/storage/IPC change.
+- Item-editor focus and validation (#44, #42): keyboard reorder/remove in the
+  running order restores focus to the equivalent rebuilt control — the same
+  action on the moved row (falling back to the opposite move at an edge, then
+  its summary) and, on remove, the summary of the row that took its place
+  (Add break when the list empties) — instead of dropping focus to `<body>`;
+  mouse and drag behaviour are unchanged. An invalid item song duration now
+  carries `aria-invalid="true"` (cleared when valid) via the shared
+  `markFieldInvalid` signalling alongside the existing border class and error
+  status, mirroring the library editor.
 
 ### Accessibility audit (#21, 2026-12-19)
 
@@ -466,7 +475,7 @@ real webview/assistive technology. Text-contrast ratios were computed from the
 | Export menu: keyboard, Escape returns focus | `index.html` Export button (`aria-haspopup="menu"`, `aria-expanded`, `aria-controls`) + `role="menu"`/`menuitem` items; `openExportMenu`/`closeExportMenu`/`focusExportMenuItem` in `main.ts` (Arrow/Home/End, Escape returns focus to Export, Tab/outside closes) | Pass |
 | Inline editors — labels | `index.html` `label for=` on all static fields; dynamic fields via `labeledField`/`textField` (wrapping `<label>`) and `htmlFor` labels in the landing create/edit forms (`buildLandingCreateForm`, `buildLandingArtistEditForm`) | Pass |
 | Inline library/artist editors — focus, Escape, validation | `buildLibraryEditor`/`focusLibraryEditor`/`cancelLibraryEditor`/`focusLibraryEditButton` in `main.ts` (first input focused, Escape cancels back to Edit, invalid fields get `aria-invalid` + status + focus, focus memory across re-renders); `cancelArtistEdit` returns focus to the artist Edit button | Pass |
-| Setlist item editors + reorder/remove | Native `<details>`/`<summary>` (`buildSongItem`/`buildBreakItem`, 44px summary in `app.css`); ↑/↓ `actionButton`s with `aria-label` as the keyboard alternative to drag (`buildItemActions`, grip `aria-hidden`) | Gap — `moveItem`/`removeItem` rebuild via `renderItems` with no focus restore, so focus drops to `<body>`; item song-duration invalid marks only the border class, no `aria-invalid` |
+| Setlist item editors + reorder/remove | Native `<details>`/`<summary>` (`buildSongItem`/`buildBreakItem`, 44px summary in `app.css`); ↑/↓ `actionButton`s with `aria-label` as the keyboard alternative to drag (`buildItemActions`, grip `aria-hidden`); `moveItem`/`removeItem` restore focus after `renderItems` (`captureItemActionFocus`/`focusItemAction`, summary fallback) and the song-duration field uses `markFieldInvalid` (`aria-invalid`) (#44/#42) | Pass in code + Playwright (#44/#42); desktop `:focus-visible` Unverified — desktop QA |
 | Scope switching + dirty guard announcements | Native labelled `<select>` (`#setlist-artist-filter`); `switchScope` dirty guard is the native `confirmDiscard`; blocked switches announce via `setStatus` error; a successful switch announces `Switched to <artist\|Unfiled> scope.` (#45) | Pass (#45; direct `dirty` assignments and the `enterScope` landing path unchanged); real screen-reader announcement Unverified — desktop QA |
 | Status announcements | `index.html` `#status` (polite) plus an always-present `#status-alert` (`role="alert"`) for errors and `#dirty-indicator` as a polite live region; `setStatus` mirrors errors assertively with clear-then-set repeats and `markDirty` announces only on clean→dirty (#45) | Pass in code + headless DOM-sequence test (#45); real screen-reader behaviour Unverified — desktop QA |
 | Keyboard focus visible, focus order | Global `:focus-visible` 3px ring in `app.css` (also `.segmented input:focus-visible + span` for the hidden radios); no positive `tabindex`, no `outline: none` in `src/` | Pass in code; `:focus-visible` after programmatic focus Unverified — desktop QA |
@@ -480,34 +489,24 @@ real webview/assistive technology. Text-contrast ratios were computed from the
 
 Open gaps from this audit (file as follow-up issues; not fixed in #21):
 
-1. Focus loss on running-order reorder/remove (`moveItem`/`removeItem` → `renderItems`). (#44)
-2. ~~Native `window.confirm` paths (discard/scope-switch guard, deletes, restore,
-   unfiled assignment)~~ — migrated to the custom dialog pattern with
-   `restoreFocus` in #41 (desktop-webview focus behaviour remains unverified,
-   as for the other custom dialogs).
-3. Item song-duration validation without `aria-invalid` (`buildSongItem`). (#42)
-4. Desktop QA still unverified: `inert`/focus trap and `:focus-visible` after
-   programmatic focus in WebKitGTK/WebView2/WKWebView, native select/confirm/
-   file-input behaviour, screen-reader announcements, 320px reflow, 200% zoom.
+1. Desktop QA still unverified: `inert`/focus trap and `:focus-visible` after
+   programmatic focus in WebKitGTK/WebView2/WKWebView, native select/file-input
+   behaviour, screen-reader announcements, 320px reflow, 200% zoom (#46). All
+   code-level audit gaps above are fixed (#41–#45, #47).
 
 ## Still missing (per plan)
 
 Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
 
-- Physical-paper QA + cross-engine checks — #1 (owner-tested 2026-12-19 on
-  WebKitGTK/WKWebView/WebView2; see the development-plan checklist).
-  Pending desktop QA (Features 27/28/30/31) — #2. Split helper fixed,
+- Pending desktop QA (Features 27/28/30/31) — #2. Split helper fixed,
   desktop QA pending — #3.
-  Vector PDF via `typst` — #4 (spike `spike/typst-pdf/`: selectable A4 works, ~10 ms, 70–107 KB; recommendation offer-both, decision pending).
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
-- Also tracked: auto-update #7, SQLite #8, undo
-  design #11 (design spec recorded 2026-12-19, not implemented), S/M/L
-  presets #12 (rejected 2026-12-19), propagation
-  follow-ups #14 (rejected 2026-12-19), stale README backup docs #20, a11y
-  conformance target #21 (recorded 2026-12-19; audit gaps above are follow-ups
-  to file, except #43 non-text contrast and #47 house-target exceptions, now
-  fixed), Dependabot #22. Waived Feature 27 items #19 are fixed
+- Also tracked: auto-update #7, SQLite #8 (benchmarked 2026-12-19,
+  migration deferred), stale README backup docs #20, a11y
+  conformance target #21 (recorded 2026-12-19; code-level audit gaps fixed
+  in #41–#45/#47, desktop verification tracked as #46), Dependabot #22.
+  Waived Feature 27 items #19 are fixed
   in code with desktop QA pending (kept open until verified).
 - Decision records (2026-12-19): #12 S/M/L presets and all four #14
   propagation follow-ups (per-setlist picker, subset picker, cross-artist
@@ -515,7 +514,7 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   Feature 28/29/30 contract stands, no schema change; #11 undo recorded as
   a design spec only (session-only Delete undo planned as follow-up slices;
   Restore safety via a pre-restore backup snapshot, no undo stack) — not
-  implemented. See the issue #11/#12/#14 sections in
+  implemented, tracked as #53. See the issue #11/#12/#14 sections in
   `plans/upcoming-features.md`.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #28 capo field, #29

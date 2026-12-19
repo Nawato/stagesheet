@@ -539,6 +539,73 @@ test("#41 library song delete confirms through the custom dialog", async ({ page
   expect((await fakeSnapshot(page)).songs.map((song) => song.id)).not.toContain("song-opener");
 });
 
+test("#44 keyboard reorder/remove restores focus to the rebuilt row", async ({ page }) => {
+  await openWithBase(page);
+  await selectSetlist(page, "set-current");
+
+  const rows = page.locator("#item-list > .item-row");
+  await expect(rows.locator(".item-title")).toHaveText(["Opener", "Intermission", "Closer"]);
+
+  // Move down by keyboard: focus follows the moved row's ↓ button.
+  await rows.nth(0).locator('button[data-action="down"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(rows.locator(".item-title")).toHaveText(["Intermission", "Opener", "Closer"]);
+  await expect(rows.nth(1).locator('button[data-action="down"]')).toBeFocused();
+
+  // Move to the last row: ↓ is disabled there, so focus falls back to ↑.
+  await page.keyboard.press("Enter");
+  await expect(rows.locator(".item-title")).toHaveText(["Intermission", "Closer", "Opener"]);
+  await expect(rows.nth(2).locator('button[data-action="down"]')).toBeDisabled();
+  await expect(rows.nth(2).locator('button[data-action="up"]')).toBeFocused();
+
+  // Remove the last row: focus lands on the summary of the row before it.
+  await rows.nth(2).locator('button[data-action="remove"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(rows.locator(".item-title")).toHaveText(["Intermission", "Closer"]);
+  await expect(rows.nth(1).locator("summary")).toBeFocused();
+
+  // Remove the first row: focus lands on the summary of the row that took its place.
+  await rows.nth(0).locator('button[data-action="remove"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(rows.locator(".item-title")).toHaveText(["Closer"]);
+  await expect(rows.nth(0).locator("summary")).toBeFocused();
+
+  // Remove the only row: focus falls back to Add break, never <body>.
+  await rows.nth(0).locator('button[data-action="remove"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator("#add-break")).toBeFocused();
+});
+
+test("#42 invalid item song duration gets aria-invalid until corrected", async ({ page }) => {
+  await openWithBase(page);
+  await selectSetlist(page, "set-current");
+
+  const firstRow = page.locator("#item-list > .item-row").first();
+  await firstRow.locator("summary").click();
+  const duration = firstRow
+    .locator("label.item-field")
+    .filter({ hasText: "Duration" })
+    .locator("input");
+  await expect(duration).toHaveValue("4:00");
+  await expect(duration).not.toHaveAttribute("aria-invalid", "true");
+
+  await duration.fill("bogus");
+  await duration.blur();
+  await expect(duration).toHaveAttribute("aria-invalid", "true");
+  await expect(duration).toHaveClass(/is-invalid/);
+  await expect(page.locator("#status")).toContainText(
+    "Use mm:ss (for example 4:30) for song durations.",
+  );
+  await expect(firstRow.locator(".item-sub")).toContainText("4:00");
+
+  await duration.fill("3:00");
+  await duration.blur();
+  expect(await duration.getAttribute("aria-invalid")).toBeNull();
+  await expect(duration).not.toHaveClass(/is-invalid/);
+  await expect(firstRow.locator(".item-sub")).toContainText("3:00");
+});
+
 test("#45 errors announce assertively, repeats re-announce, dirty and scope status", async ({
   page,
 }) => {
