@@ -642,6 +642,14 @@ function bindEvents(): void {
       cancelPasteReview();
     }
   });
+  landingOverlay.addEventListener("click", (event) => {
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest("#landing-undo-delete")
+    ) {
+      void runSessionUndo();
+    }
+  });
   landingOverlay.addEventListener("keydown", (event) => {
     // Modal containment (#46): inert alone blocks the background but lets
     // Tab escape past the last control to <body>; wrap at both edges like
@@ -929,6 +937,16 @@ function syncSessionUndoButton(): void {
   if (undoBusy) undoDeleteButton.setAttribute("aria-disabled", "true");
   else undoDeleteButton.removeAttribute("aria-disabled");
   undoDeleteButton.disabled = !top;
+  // Landing mirror (rebuilt by renderLanding; re-queried here per sync).
+  const landingUndo = document.getElementById("landing-undo-delete");
+  if (landingUndo instanceof HTMLButtonElement) {
+    landingUndo.hidden = !top;
+    if (top) landingUndo.setAttribute("aria-label", top.label);
+    else landingUndo.removeAttribute("aria-label");
+    if (undoBusy) landingUndo.setAttribute("aria-disabled", "true");
+    else landingUndo.removeAttribute("aria-disabled");
+    landingUndo.disabled = !top;
+  }
 }
 
 /**
@@ -942,7 +960,22 @@ async function runSessionUndo(): Promise<void> {
   if (!entry) return;
   if (blockDuringPropagation()) return;
   if (captureGuard()) return;
-  if (landingVisible) return;
+  // The status line sits behind the landing overlay (workspace inert), so
+  // an entry pushed by a landing-side artist delete is unreachable there —
+  // and entering a scope normally would expire it. Dismiss the landing
+  // into the Unfiled scope directly (no enterScope, no expiry) so the
+  // attempt can run; with an active scope this is just closeLanding.
+  if (landingVisible) {
+    if (activeArtistId === null) {
+      activeArtistId = UNFILED_SCOPE;
+      landingVisible = false;
+      reselectCurrentInScope();
+      syncLandingInert();
+      renderAll();
+    } else {
+      closeLanding();
+    }
+  }
   if (choiceDialogOpen || backingUp || restoring || artistDeleting) {
     setStatus(
       "Wait for the current request to finish before restoring deleted records.",
@@ -8908,6 +8941,7 @@ function renderLanding(): void {
   if (!landingVisible) return;
 
   landingCard.replaceChildren(buildLandingCard());
+  syncSessionUndoButton();
   // Move keyboard focus inside the dialog, but never steal it back while the
   // user is already working in the form (logo imports re-render the card), a
   // choice dialog owns focus, or an accepted propagation phase is running.
@@ -8964,6 +8998,16 @@ function buildLandingCard(): DocumentFragment {
     }
     fragment.append(buildLandingBackupSection());
   }
+
+  // A landing-side artist delete pushes its undo entry while the workspace
+  // (and its Undo button) sits inert behind this overlay; mirror the offer
+  // here so it stays reachable. runSessionUndo dismisses the landing
+  // without expiring the entry (see its landing branch).
+  const landingUndo = el("button", "btn", "Undo");
+  landingUndo.type = "button";
+  landingUndo.id = "landing-undo-delete";
+  landingUndo.hidden = true;
+  fragment.append(landingUndo);
 
   if (scoped) {
     const close = el("button", "btn", "Back to workspace");

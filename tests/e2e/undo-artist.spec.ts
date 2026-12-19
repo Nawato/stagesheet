@@ -81,7 +81,13 @@ function seed(logoFileName: string | null = null): Seed {
 }
 
 function undoButton(page: Page) {
-  return page.getByRole("button", { name: /Undo delete of artist/ });
+  // By id: the landing mirror carries the same aria-label while both exist.
+  return page.locator("#undo-delete");
+}
+
+/** Landing-side mirror of the Undo offer, reachable while the overlay is up. */
+function landingUndoButton(page: Page) {
+  return page.locator("#landing-undo-delete");
 }
 
 async function deleteArtistFromLanding(page: Page): Promise<void> {
@@ -147,10 +153,13 @@ test("undo restores the artist, re-files references, and defers logo removal", a
     "band.png",
   );
 
-  await undoButton(page).click();
+  // Deleted from the landing: the workspace button is inert behind the
+  // overlay, so click the landing mirror (dismisses into Unfiled first).
+  await expect(landingUndoButton(page)).toBeVisible();
+  await landingUndoButton(page).click();
 
   await expect(page.locator("#status")).toContainText(
-    "Restored artist “The Band” and re-filed 2 of 2 songs and 2 of 2 setlists.",
+    "Restored artist “The Band” and re-filed 2 of 2 songs and re-filed 2 of 2 setlists.",
   );
   await expect(undoButton(page)).toBeHidden();
 
@@ -192,7 +201,7 @@ test("interim filing elsewhere skips by name and is not overwritten", async ({ p
   await undoButton(page).click();
 
   await expect(page.locator("#status")).toContainText(
-    "re-filed 1 of 2 songs and 2 of 2 setlists.",
+    "re-filed 1 of 2 songs and re-filed 2 of 2 setlists.",
   );
   await expect(page.locator("#status")).toContainText(
     "Skipped “Opener”: changed since the delete.",
@@ -225,7 +234,7 @@ test("interim delete skips as no longer exists and is not resurrected", async ({
     "Skipped “Closer”: no longer exists.",
   );
   await expect(page.locator("#status")).toContainText(
-    "re-filed 1 of 2 songs and 2 of 2 setlists.",
+    "re-filed 1 of 2 songs and re-filed 2 of 2 setlists.",
   );
 
   const snapshot = await fakeSnapshot(page);
@@ -253,10 +262,11 @@ test("a record whose nulling failed re-files as a no-op success", async ({ page 
   expect(snapshot.setlists.find((setlist) => setlist.id === "set-future")?.artist_id).toBeNull();
 
   await expect(undoButton(page)).toBeVisible();
-  await undoButton(page).click();
+  await expect(landingUndoButton(page)).toBeVisible();
+  await landingUndoButton(page).click();
 
   await expect(page.locator("#status")).toContainText(
-    "Restored artist “The Band” and re-filed 2 of 2 songs and 2 of 2 setlists.",
+    "Restored artist “The Band” and re-filed 2 of 2 songs and re-filed 2 of 2 setlists.",
   );
   await expect(page.locator("#status")).not.toContainText("failed:");
 
@@ -288,7 +298,8 @@ test("unfiled snapshots get no re-file, but the artist entry is always offered",
   await expect(dialog).toBeHidden();
 
   await expect(undoButton(page)).toBeVisible();
-  await undoButton(page).click();
+  await expect(landingUndoButton(page)).toBeVisible();
+  await landingUndoButton(page).click();
 
   await expect(page.locator("#status")).toContainText("Restored artist “The Band”.");
   const snapshot = await fakeSnapshot(page);
