@@ -4,6 +4,7 @@
 //! why this lives in `lib.rs` rather than next to `main`.
 
 mod commands;
+mod vector_pdf;
 
 // Core models/storage/error live in the Tauri-free `stagesheet-core` crate;
 // these keep the existing `crate::models::…` etc. paths working here.
@@ -48,6 +49,7 @@ pub fn run() {
             commands::setlist_duration,
             commands::import_logo,
             commands::remove_logo,
+            commands::render_vector_pdf,
         ])
         .run(tauri::generate_context!())
         .expect("error while running StageSheet");

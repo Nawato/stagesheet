@@ -246,6 +246,15 @@ commit as each change.
   option that opens the saved file in the system viewer through
   `tauri-plugin-opener`. The Print button carries the Ctrl/⌘+P shortcut as a
   hover tooltip. Exported text is bitmap by design.
+- Opt-in vector PDF export (#54): the Export menu's `PDF (vector text)` item
+  renders selectable-text A4 in Rust via typst (`render_vector_pdf`, adapted
+  from the `spike/typst-pdf/` evidence) with embedded Liberation Sans (OFL),
+  Rust-grayscaled raster logos, repeated header/footer, and `Page N / M`.
+  SVG logos refuse with a direction to the raster PDF; vector text always
+  paginates like Multiple mode (Single-fit not applied, stated in the
+  success status). Raster PDF stays the default and is unchanged. Accepted
+  cost: the typst stack grows the stripped binary by roughly 40 MB (spike
+  README measurement), under the owner-approved implementation.
 - Printing through the native webview print dialog (Ctrl/Cmd + P); the print
   output follows the selected page layout and remains the text-sharp paper path.
 - Frontend test harness (#10): Vitest units for `format.ts` and Playwright

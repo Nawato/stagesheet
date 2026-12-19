@@ -442,7 +442,7 @@ Serde notes:
 `list_songs`, `save_song`, `delete_song`, `list_artists`, `save_artist`,
 `delete_artist`, `list_setlists`, `get_setlist`, `save_setlist`,
 `delete_setlist`, `reorder_items`, `setlist_duration`, `import_logo`,
-`remove_logo`.
+`remove_logo`, `render_vector_pdf`.
 
 `delete_artist` removes only the artist record; the frontend nulls referencing
 song/setlist ids through `save_song`/`save_setlist` loops with `allowUnfiled`
@@ -450,8 +450,15 @@ and reports per-record failures. Its confirm names the consequence:
 `Delete artist “<name>”? N songs and M setlists will become unfiled.` The backend
 deliberately has no bulk import or cascade command.
 
-JS argument keys are camelCase (`setlistId`, `fileName`, `allowUnfiled`);
-model fields are snake_case.
+JS argument keys are camelCase (`setlistId`, `fileName`, `allowUnfiled`,
+`logoBytes`, `logoFileName`); model fields are snake_case.
+
+`render_vector_pdf(setlist, logo_bytes, logo_file_name)` (issue #54) is the
+opt-in vector export: it takes a setlist snapshot plus the resolved stored
+logo bytes (or nulls) and returns PDF bytes. It reads and writes no storage;
+the setlist passes the same serde contract as every other command, and the
+logo bytes are untrusted (capped at 5 MiB, content-sniffed, decoded and
+grayscaled in Rust — see "Export").
 
 ## Sheet markup and CSS
 
@@ -671,8 +678,9 @@ model fields are snake_case.
   height would exceed WebKit's canvas limit are downscaled proportionally
   (whole sheet, lower effective dpi) rather than clipped.
 - Export renders the current editor state through the same `sheet.ts` path, so
-  `page_mode` and `sheet_options` apply. Page `N / M` appears only in PDFs. All
-  exported sheet text is bitmap; `window.print()` remains the text-sharp path.
+  `page_mode` and `sheet_options` apply. Page `N / M` appears only in PDFs.
+  Raster exported sheet text is bitmap (the vector exception is below);
+  `window.print()` remains the text-sharp paper path.
   Multiple mode is still exported from the tall sheet (the frame stack is
   preview/print only): `src/pages.ts` groups rows under the same
   header/footer-adjusted 271 mm capacity the PDF compositor uses, so the frame
@@ -683,6 +691,31 @@ model fields are snake_case.
   visibility (column toggles, Tuning/capo rule, break label/comment gating,
   footer) via the sheet text helpers (`songTuningText`); no per-song artist.
   Markdown deferred.
+- **Vector PDF (opt-in, issue #54)** — `exportVectorPdf` in `exporter.ts` +
+  `render_vector_pdf` / `src-tauri/src/vector_pdf.rs` (typst 0.15.1,
+  adapted from `spike/typst-pdf/`). The Export menu's `PDF (vector text)`
+  item is the only entry point; the raster `PDF` stays the default and the
+  raster/PNG/TXT paths are untouched. The frontend resolves the logo file
+  (`resolveSetlistLogo`, own → artist → none, geometry from `setlist.logo`),
+  reads its stored bytes (`storedLogoBytes`, never a blob URL) and sends
+  setlist + bytes + file name; the command returns PDF bytes which the
+  frontend writes through the same dialog-save/`fs.writeFile`/open-after
+  flow. Rust caps the bytes at the 5 MiB logo limit before decoding,
+  sniffs the format from the bytes (`image::guess_format`, never client
+  MIME), rejects undecodable input, and grayscales raster logos to
+  LumaAlpha PNG (alpha preserved, like CSS `grayscale()`). **SVG logos are
+  refused** — the frontend refuses a resolved `.svg` file before any command
+  call with a status directing to the raster PDF, and the backend likewise
+  rejects SVG bytes (`SVG logos need the raster PDF export`). Text is
+  selectable/tagged A4 with native repeated header/footer and `Page N / M`;
+  rows never split. **Single-mode divergence:** vector export always
+  paginates naturally like Multiple mode regardless of `page_mode` (no
+  Single auto-fit scaling in this slice); the success status states this.
+  Fonts are embedded Liberation Sans Regular/Bold/Italic/BoldItalic
+  (`src-tauri/assets/fonts/`, SIL OFL 1.1 text alongside). The accepted cost
+  is binary size: the typst stack grows the stripped release binary by
+  roughly 40 MB (spike README evidence); raster remains the default so
+  existing users see no behaviour change.
 - Saving uses `dialog.save()` + `fs.writeFile` (the dialog extends the fs scope
   to the selected file) and optionally `opener.openPath()` for the "Open after
   export" checkbox. There is no silent-print API; direct print stays one-click
@@ -810,7 +843,8 @@ off; no required approvals so self-authored PRs can auto-merge).
   deletion-nulling, backup round trip incl. unfiled, stored-unfiled
   reorder), dangling artist ids, duration totals with breaks (second
   precision), reorder bounds, storage CRUD, reference-aware logo removal,
-  raster downscaling past 1024 px with small/SVG logos untouched. (The
+  raster downscaling past 1024 px with small/SVG logos untouched, vector PDF
+  rendering (`%PDF` output, oversized/invalid/SVG logo rejection). (The
   model/storage tests live in the Tauri-free `stagesheet-core` crate:
   `cargo test -p stagesheet-core` in `src-tauri` needs no GUI libraries,
   while the full app `cargo test` still needs the `webkit2gtk-4.1` dev
