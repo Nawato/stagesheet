@@ -502,7 +502,9 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   desktop QA pending — #3.
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
-- Also tracked: auto-update #7, SQLite #8 (benchmarked 2026-12-19,
+- Also tracked: auto-update #7 (decided 2026-12-19: automatic checks
+  rejected, manual check deferred until #6 signing; see decision bullet
+  below), SQLite #8 (benchmarked 2026-12-19,
   migration deferred), stale README backup docs #20, a11y
   conformance target #21 (recorded 2026-12-19; code-level audit gaps fixed
   in #41–#45/#47, desktop verification tracked as #46), Dependabot #22.
@@ -515,6 +517,13 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   a design spec only (session-only Delete undo planned as follow-up slices;
   Restore safety via a pre-restore backup snapshot, no undo stack) — not
   implemented, tracked as #53. See the issue #11/#12/#14 sections in
+  `plans/upcoming-features.md`. #7 auto-update decided 2026-12-19:
+  automatic/background checks rejected permanently (offline-first), and
+  any opt-in manual check deferred until #6 signing/notarization and
+  private-key custody exist — if ever adopted, user-initiated only via a
+  GitHub Releases static `latest.json` endpoint, rollback by manual
+  reinstall of the previous release with the backup-schema caveat (newer
+  backups are rejected by older builds). See the issue #7 section in
   `plans/upcoming-features.md`.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #28 capo field, #29
