@@ -261,9 +261,8 @@ test("#53 Undo restore reports per-record failures and consumes the snapshot", a
   );
 });
 
-// INTEGRATION (parent): slice 1's Undo-delete button does not exist in the
-// slice-3 tree yet. This becomes meaningful once slice 1 lands: deleting a
-// song offers Undo delete, and the completed restore must clear it.
+// Slice-1 integration: deleting a song offers Undo delete, and the
+// completed restore must clear it (asserted non-vacuously below).
 test("#53 completed restore clears Delete undo (slice-1 integration)", async ({ page }) => {
   await openApp(page, seed());
   await enterArtist(page, ARTIST_A);
@@ -273,6 +272,7 @@ test("#53 completed restore clears Delete undo (slice-1 integration)", async ({ 
   await expect(removeDialog).toBeVisible();
   await removeDialog.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.locator("#status")).toContainText(GONE.title);
+  await expect(page.locator("#undo-delete")).toBeVisible();
 
   await page.locator("#setlist-artist-filter").selectOption("__landing__");
   await expect(page.locator("#landing-overlay")).toBeVisible();

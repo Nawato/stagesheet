@@ -40,4 +40,20 @@ export const api = {
   importLogo: (bytes: Uint8Array, fileName: string) =>
     invoke<string>("import_logo", { bytes: Array.from(bytes), fileName }),
   removeLogo: (fileName: string) => invoke<void>("remove_logo", { fileName }),
+
+  /**
+   * Opt-in vector PDF export (issue #54): the backend renders the snapshot
+   * to selectable-text PDF bytes. Logo bytes travel as a JSON number array
+   * like `importLogo`; the backend content-sniffs and caps them.
+   */
+  renderVectorPdf: (
+    setlist: Setlist,
+    logoBytes: Uint8Array | null,
+    logoFileName: string | null,
+  ) =>
+    invoke<number[]>("render_vector_pdf", {
+      setlist,
+      logoBytes: logoBytes ? Array.from(logoBytes) : null,
+      logoFileName,
+    }),
 };

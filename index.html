@@ -82,8 +82,9 @@
         </div>
       </header>
 
-      <div class="status-row">
+      <div class="status-line">
         <p id="status" class="status" role="status" aria-live="polite"></p>
+        <button id="undo-delete" class="btn" type="button" hidden>Undo</button>
         <button id="undo-restore" class="btn btn-small" type="button" hidden>
           Undo restore
         </button>
@@ -424,6 +425,15 @@
                       aria-label="Export as PDF"
                     >
                       PDF
+                    </button>
+                    <button
+                      type="button"
+                      class="export-menu-item"
+                      role="menuitem"
+                      data-export-format="pdf-vector"
+                      aria-label="Export as PDF (vector text)"
+                    >
+                      PDF (vector text)
                     </button>
                     <button
                       type="button"

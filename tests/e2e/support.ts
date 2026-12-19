@@ -96,6 +96,11 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
       setlists: initial.setlists ?? [],
       logoFiles: initial.logoFiles ?? {},
       exports: {} as Record<string, number[]>,
+      vectorPdfCalls: [] as Array<{
+        setlistId?: string;
+        logoFileName?: string | null;
+        hasLogoBytes?: boolean;
+      }>,
       saveSetlistCalls: 0,
       failSaveSetlistAt: null as number | null,
       failDeleteSetlist: false,
@@ -281,6 +286,16 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
           }
           return null;
         }
+        case "render_vector_pdf": {
+          // Fixed %PDF bytes; calls are recorded so specs can assert the
+          // frontend wiring without a real typst render.
+          state.vectorPdfCalls.push({
+            setlistId: args.setlist?.id,
+            logoFileName: args.logoFileName ?? null,
+            hasLogoBytes: Array.isArray(args.logoBytes) && args.logoBytes.length > 0,
+          });
+          return Array.from(new TextEncoder().encode("%PDF-1.7 fake-vector-pdf\n"));
+        }
         case "plugin:path|resolve_directory":
           return "/fake-app-data";
         case "plugin:path|join":
@@ -343,6 +358,7 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
         state.failDeleteSetlist = value;
       },
       removedLogos: () => [...state.removedLogos],
+      vectorPdfCalls: () => clone(state.vectorPdfCalls),
       logoFileNames: () => Object.keys(state.logoFiles),
       setBackupFile: (path: string, text: string) => {
         const name = path.split("/").pop() ?? path;

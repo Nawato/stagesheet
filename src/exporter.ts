@@ -17,6 +17,10 @@
  * Text export (#26) shares the save/open flow but builds its content from the
  * setlist snapshot directly: no raster and no preflight dialog — it is a
  * share copy, not paper.
+ *
+ * Vector PDF export (#54) is opt-in beside the raster PDF: the backend
+ * typst renderer builds selectable text from the snapshot, so no sheet DOM
+ * is captured. Raster remains the default.
  */
 
 import { jsPDF } from "jspdf";
@@ -33,7 +37,8 @@ import {
   formatRuntime,
   setlistDurationSecs,
 } from "./format";
-import { storedLogoDataUrl } from "./logo";
+import { api } from "./api";
+import { storedLogoBytes, storedLogoDataUrl } from "./logo";
 import {
   breakCommentText,
   breakLabelText,
@@ -162,6 +167,67 @@ export async function exportSetlist(request: ExportRequest): Promise<ExportOutco
 export interface TextExportRequest {
   setlist: Setlist;
   openAfterExport: boolean;
+}
+
+/** Minimal request for the opt-in vector PDF export: no sheet DOM is read. */
+export interface VectorPdfExportRequest {
+  setlist: Setlist;
+  /** Resolved logo (own → artist → none) with the setlist's geometry. */
+  logo?: LogoConfig;
+  openAfterExport: boolean;
+}
+
+/**
+ * Runs the opt-in vector PDF export: SVG refusal → save dialog → backend
+ * typst render from the snapshot → write → optional open. The caller
+ * snapshots the editor state before any await. Stored logo bytes only —
+ * blob URLs never reach the backend. An SVG resolved logo refuses before
+ * any command call or write and directs the user to the raster PDF.
+ */
+export async function exportVectorPdf(
+  request: VectorPdfExportRequest,
+): Promise<ExportOutcome> {
+  const logo = request.logo ?? request.setlist.logo;
+  const logoFileName = logo.file_name;
+  if (logoFileName && /\.svg$/i.test(logoFileName)) {
+    throw new Error(
+      "SVG logos need the raster PDF export — use PDF instead of PDF (vector text).",
+    );
+  }
+
+  const fileName = exportFileName(request.setlist.title, "pdf");
+  const path = await promptForPath(fileName, "pdf");
+  if (!path) return { status: "canceled" };
+
+  let logoBytes: Uint8Array | null = null;
+  let logoWarning: string | undefined;
+  if (logoFileName) {
+    try {
+      logoBytes = await storedLogoBytes(logoFileName);
+    } catch (error) {
+      // Mirror the raster path: a missing/unreadable stored logo must not
+      // abort the export; report it in the status line instead.
+      logoWarning = describeError(error);
+    }
+  }
+
+  const pdfBytes = await api.renderVectorPdf(
+    request.setlist,
+    logoBytes,
+    logoBytes ? logoFileName : null,
+  );
+  const bytes = Uint8Array.from(pdfBytes);
+  if (
+    bytes.length < 5 ||
+    String.fromCharCode(...bytes.subarray(0, 4)) !== "%PDF"
+  ) {
+    throw new Error("The vector renderer returned an invalid PDF.");
+  }
+  await writeFile(path, bytes);
+
+  const { opened, openError } = await openExportedFile(path, request.openAfterExport);
+
+  return { status: "exported", path, opened, openError, logoWarning };
 }
 
 /**

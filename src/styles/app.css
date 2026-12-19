@@ -251,23 +251,6 @@ input[type="file"]::file-selector-button {
   text-transform: uppercase;
 }
 
-.status-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 8px 20px 4px;
-}
-
-.status-row .status {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-}
-
-.status-row #undo-restore {
-  flex: none;
-}
-
 .status {
   min-height: 34px;
   margin: 0;
@@ -288,6 +271,30 @@ input[type="file"]::file-selector-button {
 .status[data-kind="warning"] {
   color: var(--warn-ink);
   font-weight: 600;
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0 20px;
+}
+
+.status-line .status {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0 4px;
+}
+
+#undo-delete,
+#undo-restore {
+  flex-shrink: 0;
+}
+
+/* `.btn` sets display, which would otherwise override the hidden attribute. */
+#undo-delete[hidden] {
+  display: none;
 }
 
 /* -------------------------------------------------------------------------
