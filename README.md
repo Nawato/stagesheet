@@ -180,15 +180,21 @@ StageSheet is artist-first:
 The landing card's **Backup** section (**Back up** / **Restore** buttons,
 reachable before entering any scope, so a fresh profile can restore first)
 writes one human-readable JSON
-envelope (`schema_version: 1`): artists, the whole song library, and every
-setlist. Restore re-saves each record through the normal commands (artists
-first), upserts by id, deletes nothing else, and reports imported/rejected
-per record; newer schema versions are rejected with an update message.
-Drafts and in-flight writes block both operations with a titled status.
+envelope (`schema_version: 2`): artists, the whole song library, every
+setlist, and the referenced logo images embedded as base64. Restore imports
+the embedded logos first (through the normal `import_logo` path), then
+re-saves each record through the normal commands (artists first), upserts by
+id, deletes nothing else, and reports imported/rejected per record; newer
+schema versions are rejected with an update message, and schema 1 backups
+still restore. Drafts and in-flight writes block both operations with a
+titled status.
 
-**Logo images are not embedded in v1**: file names ride along, so same-device
-restores keep working, but on a new device logos show the placeholder and
-must be re-imported manually. Details, guards, and version rules:
+**Logo images ride along in schema 2**: referenced logos are embedded
+(deduped, at most 5 MiB per file and 32 MiB in total; missing or oversized
+files are skipped and reported), so a restore on a new device keeps its
+logos. Schema 1 backups embed none — same-device restores keep working
+there, and new-device logos show the placeholder until re-imported
+manually. Details, guards, and version rules:
 `SKILL.md` "Backup / restore".
 
 ## Printing and exporting

@@ -54,7 +54,7 @@ unless the user exports or backs it up.
   repeated headers and footers.
 - Local-only data: storage lives under the app-data directory; no accounts, no
   cloud, no network permission. Backup/restore is a versioned JSON envelope;
-  logos are not embedded in backups (v1).
+  since schema 2 it embeds the referenced logo images.
 - Artist-first workspace: a landing page selects the act; songs and setlists
   must belong to an artist on save; legacy/unfiled records load and can be filed
   later. Library-to-setlist song synchronization is explicit and opt-in, never

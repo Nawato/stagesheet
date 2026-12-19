@@ -674,11 +674,12 @@ model fields are snake_case.
 
   ```json
   {
-    "schema_version": 1,
+    "schema_version": 2,
     "exported_at": "2026-11-17T18:30:00.000Z",
     "artists": [ /* Artist */ ],
     "songs": [ /* Song */ ],
-    "setlists": [ /* Setlist */ ]
+    "setlists": [ /* Setlist */ ],
+    "logos": { /* plain stored file name -> base64 bytes */ }
   }
   ```
 
@@ -695,14 +696,17 @@ model fields are snake_case.
   Do not widen `$APPDATA/stagesheet/**`, add fs commands, or change the CSP for
   backup/restore.
 - Version rules: `schema_version` is mandatory and must be a positive
-  integer. Newer than `BACKUP_SCHEMA_VERSION` → rejected with an "update
-  StageSheet" message; older versions go through `migrateEnvelope()` before
-  the per-record normalizers. Bump `BACKUP_SCHEMA_VERSION` only when a
-  serialized `Song`/`Setlist` shape change cannot be absorbed by the
-  normalizers (the break-seconds rename stayed schema 1: both payload shapes
-  normalize to `duration_secs`, written seconds-only, legacy
-  `duration_mins` × 60 on load/restore). The `artists` array is additive in
-  schema 1: pre-Feature-14 backups without it restore as an empty artist list
+  integer. Newer than `BACKUP_SCHEMA_VERSION` (currently 2) → rejected with
+  an "update StageSheet" message; older versions go through
+  `migrateEnvelope()` before the per-record normalizers. Bump
+  `BACKUP_SCHEMA_VERSION` when the envelope payload shape changes beyond
+  what the per-record normalizers can absorb: schema 2 adds the embedded
+  `logos` map, while serialized `Song`/`Setlist` shape changes the
+  normalizers absorb stayed schema 1 (the break-seconds rename: both
+  payload shapes normalize to `duration_secs`, written seconds-only, legacy
+  `duration_mins` × 60 on load/restore). Schema 1 files still restore, with
+  `logos` migrated to `{}`. The `artists` array is additive in schema 1:
+  pre-Feature-14 backups without it restore as an empty artist list
   (`normalizeArtist()` mirrors the Rust name trim/logo defaults);
   `song.artist_id` / `setlist.artist_id` normalize missing/blank → `null`;
   restore never requires the artist to exist (dangling ids stay loadable);
@@ -734,12 +738,27 @@ model fields are snake_case.
   edit updates the landing row's `is-editing`/`aria-expanded` state
   immediately and returns focus to its Edit button.
 
-- Logos are **not embedded in v1**. Setlist `logo` (file name plus the
-  per-setlist width/alignment) and artist `logo.file_name` (artist width/
-  alignment stay serialized but render-dead) remain in the envelope, so a
-  same-device restore keeps working; on a new device the file is absent, the
-  preview shows the logo placeholder, and the logo must be re-imported
-  manually. Embedding bytes is a future envelope version.
+- Logos are **embedded in schema 2**. Export collects the deduped plain
+  `logo.file_name` values referenced by artists and setlists (sorted), reads
+  each through the scoped stored-logo read in `logo.ts`, and stores base64
+  bytes in `logos` — at most 5 MiB per file and 32 MiB decoded in total;
+  missing/unreadable files and files over either cap are omitted and
+  reported by name and reason, and the records keep their file names.
+  Setlist `logo` (file name plus the per-setlist width/alignment) and artist
+  `logo.file_name` (artist width/alignment stay serialized but render-dead)
+  otherwise remain as in schema 1. Restore imports only embedded logos the
+  parsed records actually reference — after confirmation, before any record
+  is saved — through `import_logo`, so backend content sniffing, the 5 MiB
+  cap, and raster downscaling apply; each artist/setlist reference is then
+  rewritten to the returned stored name (the extension may change) before
+  its `save_*` call. Parse drops embedded entries with non-plain names,
+  non-strict base64, or over-cap sizes (sorted order decides the total-cap
+  cut) and reports them; an import failure (e.g. corrupt image bytes) is
+  likewise skipped and reported per file, keeping the original file name,
+  which may still resolve on the same device. Schema 1 backups carry no
+  embedded logos: same-device restores keep working, and on a new device
+  the preview shows the logo placeholder until the logo is re-imported
+  manually.
 
 ## Delivery and CI
 

@@ -259,17 +259,22 @@ commit as each change.
   webkit2gtk-4.1 packages, cached npm/Cargo downloads. No secrets, bundles,
   signing, or mobile builds. The job name stays `Frontend build + Rust tests`
   for the protected branch required-check compatibility.
-- One-file backup/restore of artists, the whole song library, and every setlist
-  as a versioned JSON envelope (`schema_version: 1`), from a Backup section on
-  the landing card (Back up / Restore, same guards and per-record reporting —
-  restore works before entering any scope, then the user enters one). Written
-  and read through
+- One-file backup/restore of artists, the whole song library, every setlist,
+  and the referenced logo images as a versioned JSON envelope
+  (`schema_version: 2`), from a Backup section on the landing card (Back up /
+  Restore, same guards and per-record reporting — restore works before
+  entering any scope, then the user enters one). Written and read through
   the dialog-scoped fs permission with no new commands or capability widening.
-  Restore validates records, re-saves them through the normal commands
-  (artists first, unfiled records through the allowance), and reports
-  imported/rejected counts; future schema versions are rejected until the app
-  supports them, older ones can migrate forward.
-  Logos are not embedded in v1 and are re-imported manually.
+  Export embeds referenced logos as base64 (deduped by file name; at most
+  5 MiB per file and 32 MiB decoded in total, in sorted order; missing or
+  over-cap files are skipped and reported). Restore validates records,
+  imports referenced embedded logos through `import_logo` before saving
+  (references rewritten to the returned stored name; failures keep the
+  original file name and are reported per file), then re-saves records
+  through the normal commands (artists first, unfiled records through the
+  allowance), and reports imported/rejected counts; newer schema versions
+  are rejected with an update message, and schema 1 backups still restore
+  with no embedded logos (manual re-import on a new device).
 - v0.3.0 review hardening: an export capture snapshots the editor state and
   locks item editing, meta inputs, and scope switching until it restores;
   scope switches refuse during backup/restore (and vice versa); the Logo
@@ -421,7 +426,7 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   Vector PDF via `typst` — #4.
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
-- Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, undo
+- Also tracked: auto-update #7, SQLite #8, undo
   design #11, S/M/L presets #12, propagation
   follow-ups #14,
   dependency-light test crate #17, stale README backup docs #20, a11y
