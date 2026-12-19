@@ -4506,11 +4506,11 @@ function buildSongItem(song: Song, index: number, songNumber: number): HTMLLIEle
     const raw = durationField.input.value.trim();
     const parsed = parseDuration(raw);
     if (raw && parsed === null) {
-      durationField.input.classList.add("is-invalid");
+      markFieldInvalid(durationField.input, true);
       setStatus("Use mm:ss (for example 4:30) for song durations.", "error");
       return;
     }
-    durationField.input.classList.remove("is-invalid");
+    markFieldInvalid(durationField.input, false);
     song.duration_secs = parsed;
     refreshMeta();
     markDirty();
@@ -5077,6 +5077,37 @@ function handleItemClick(event: MouseEvent): void {
   }
 }
 
+/** Focused item action to restore after `renderItems` rebuilds the rows. */
+interface ItemActionFocusTarget {
+  index: number;
+  action: string;
+}
+
+/**
+ * Remembers a focused item action button before a rebuild. Null when focus is
+ * not on one (drag reorder, or a pointer click in engines that do not focus
+ * buttons), so only keyboard focus is ever moved.
+ */
+function captureItemActionFocus(): ItemActionFocusTarget | null {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLButtonElement) || !itemList.contains(active)) return null;
+  const action = active.dataset.action;
+  const index = Number(active.dataset.index);
+  if (!action || !Number.isInteger(index)) return null;
+  return { index, action };
+}
+
+/** Focuses `action` on the row now at `index`; false when missing or disabled. */
+function focusItemAction(index: number, action: string): boolean {
+  for (const button of itemList.querySelectorAll<HTMLButtonElement>("button[data-action]")) {
+    if (Number(button.dataset.index) !== index || button.dataset.action !== action) continue;
+    if (button.disabled) return false;
+    button.focus();
+    return true;
+  }
+  return false;
+}
+
 function moveItem(from: number, to: number): void {
   if (captureGuard()) return;
   if (!current || from < 0 || to < 0 || from >= current.items.length || to >= current.items.length) {
@@ -5084,21 +5115,40 @@ function moveItem(from: number, to: number): void {
   }
   if (from === to) return;
 
+  const focusTarget = captureItemActionFocus();
   const [item] = current.items.splice(from, 1);
   current.items.splice(to, 0, item);
   markDirty();
   renderItems();
   renderSheet();
+
+  if (!focusTarget || focusTarget.index !== from) return;
+  if (!focusItemAction(to, focusTarget.action)) {
+    // At an edge the same action is disabled; fall back to the opposite move
+    // on the moved row, then its summary (see focusSetlistItemSummary).
+    const fallback = focusTarget.action === "up" ? "down" : "up";
+    if (!focusItemAction(to, fallback)) focusSetlistItemSummary(to);
+  }
 }
 
 function removeItem(index: number): void {
   if (captureGuard()) return;
   if (!current || index < 0 || index >= current.items.length) return;
 
+  const focusTarget = captureItemActionFocus();
   current.items.splice(index, 1);
   markDirty();
   renderItems();
   renderSheet();
+
+  if (!focusTarget || focusTarget.index !== index) return;
+  // Summary of the row that took this place — not its remove button, which
+  // keyboard re-activation would immediately delete. Empty list: Add break.
+  if (current.items.length === 0) {
+    if (!addBreakButton.disabled) addBreakButton.focus();
+    return;
+  }
+  focusSetlistItemSummary(Math.min(index, current.items.length - 1));
 }
 
 function addBreak(): void {
