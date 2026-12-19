@@ -5017,6 +5017,7 @@ async function handleSongSubmit(event: SubmitEvent): Promise<void> {
     sortSongsByTitle();
     songForm.reset();
     renderNewSongArtistOptions();
+    renderScopePicker();
     renderLanding();
     renderLibrary();
     // A song filed to an artist from the Unfiled scope leaves this scope on
@@ -5431,13 +5432,17 @@ function draftFromSong(song: Song): LibrarySongDraft {
   const record = song.artist_id
     ? artists.find((artist) => artist.id === song.artist_id)
     : undefined;
-  const legacyArtist = record ? "" : (song.artist?.trim() ?? "");
+  // In an artist scope a legacy same-named row adopts the active artist on
+  // save, so the dropdown starts there; in the Unfiled scope legacy text stays.
+  const scope = activeScopeArtist();
+  const ownerId = record?.id ?? scope?.id ?? "";
+  const legacyArtist = ownerId ? "" : (song.artist?.trim() ?? "");
 
   return {
     title: song.title,
-    artistId: record?.id ?? "",
+    artistId: ownerId,
     legacyArtist,
-    keepLegacyArtist: !record && Boolean(legacyArtist),
+    keepLegacyArtist: !ownerId && Boolean(legacyArtist),
     key: song.key ?? "",
     tuning: song.tuning ?? "",
     capo: song.capo ?? "",
@@ -5779,27 +5784,22 @@ function buildLibraryEditor(
   titleField.element.classList.add("song-editor-wide");
   titleField.input.required = true;
   titleField.input.autocomplete = "off";
-  const titleHint = el("span", "field-hint duplicate-title-hint");
+  const titleHint = el("span", "field-hint duplicate-title-hint song-editor-wide");
   titleHint.id = `${libraryEditorId(song.id)}-title-hint`;
   titleHint.hidden = true;
   titleField.input.setAttribute("aria-describedby", titleHint.id);
 
-  // An artist scope shows the owning artist read-only (moving a song between
-  // artists is out of scope); the Unfiled scope restores the dropdown so the
-  // song can be filed under any artist on save.
+  // The dropdown works in every scope: saving moves the song to the chosen
+  // artist (or files an Unfiled row) through the normal save path. An artist
+  // scope has no "No artist" choice because saves require one.
   const editorScope = activeScopeArtist();
-  const artistElement = el("div", "item-field song-editor-wide");
+  const artistElement = el("label", "item-field song-editor-wide");
   artistElement.append(el("span", "item-field-label", "Artist"));
-  let artistSelect: HTMLSelectElement | null = null;
-  if (editorScope) {
-    artistElement.append(el("span", "item-readonly", artistLabel(editorScope)));
-  } else {
-    const select = document.createElement("select");
-    select.autocomplete = "off";
-    renderArtistSelectOptions(select, draft);
-    artistElement.append(select);
-    artistSelect = select;
-  }
+  const artistSelect = document.createElement("select");
+  artistSelect.autocomplete = "off";
+  renderArtistSelectOptions(artistSelect, draft, !editorScope);
+  artistElement.append(artistSelect);
+  const select = artistSelect;
 
   const keyField = textField("Key", draft.key, "Em");
   keyField.element.classList.add("song-editor-wide");
@@ -5864,25 +5864,22 @@ function buildLibraryEditor(
       input.addEventListener(eventName, rememberFocus);
     }
   }
-  if (artistSelect) {
-    const select = artistSelect;
-    select.addEventListener("change", rememberFocus);
-    select.addEventListener("change", () => {
-      const editor = libraryEditor;
-      if (!editor || editor.songId !== song.id || editor.saving) return;
+  select.addEventListener("change", rememberFocus);
+  select.addEventListener("change", () => {
+    const editor = libraryEditor;
+    if (!editor || editor.songId !== song.id || editor.saving) return;
 
-      if (select.value === LEGACY_ARTIST_VALUE) {
-        editor.draft.artistId = "";
-        editor.draft.keepLegacyArtist = true;
-      } else if (select.value === "") {
-        editor.draft.artistId = "";
-        editor.draft.keepLegacyArtist = false;
-      } else {
-        editor.draft.artistId = select.value;
-        editor.draft.keepLegacyArtist = false;
-      }
-    });
-  }
+    if (select.value === LEGACY_ARTIST_VALUE) {
+      editor.draft.artistId = "";
+      editor.draft.keepLegacyArtist = true;
+    } else if (select.value === "") {
+      editor.draft.artistId = "";
+      editor.draft.keepLegacyArtist = false;
+    } else {
+      editor.draft.artistId = select.value;
+      editor.draft.keepLegacyArtist = false;
+    }
+  });
 
   const updateDraft = (key: LibrarySongDraftField, input: HTMLInputElement): void => {
     input.addEventListener("input", () => {
@@ -5907,28 +5904,24 @@ function buildLibraryEditor(
   const syncDuplicateHint = (): void => {
     const editor = libraryEditor;
     if (!editor || editor.songId !== song.id) return;
-    const scope = activeScopeArtist();
-    const selected =
-      scope ??
-      (editor.draft.artistId
-        ? (artists.find((artist) => artist.id === editor.draft.artistId) ?? null)
-        : null);
+    const selected = editor.draft.artistId
+      ? (artists.find((artist) => artist.id === editor.draft.artistId) ?? null)
+      : null;
     const warning = duplicateTitleWarning({
       id: song.id,
       title: titleField.input.value,
-      artist: scope
-        ? scope.name.trim()
-        : (selected?.name.trim() ||
-          (editor.draft.keepLegacyArtist
-            ? trimmedOrNull(editor.draft.legacyArtist)
-            : null)),
-      artist_id: (scope ?? selected)?.id ?? null,
+      artist:
+        selected?.name.trim() ||
+        (editor.draft.keepLegacyArtist
+          ? trimmedOrNull(editor.draft.legacyArtist)
+          : null),
+      artist_id: selected?.id ?? null,
     });
     titleHint.hidden = !warning;
     titleHint.textContent = warning ?? "";
   };
   titleField.input.addEventListener("input", syncDuplicateHint);
-  artistSelect?.addEventListener("change", syncDuplicateHint);
+  artistSelect.addEventListener("change", syncDuplicateHint);
 
   const actions = el("div", "song-editor-actions");
   const cancelButton = el("button", "btn btn-small", "Cancel");
@@ -5973,18 +5966,18 @@ function buildLibraryEditor(
       return;
     }
 
-    // An artist scope adopts the active artist on save (the song is already in
-    // this library); the Unfiled scope files through the dropdown instead.
-    const saveScope = activeScopeArtist();
-    const selectedArtist = saveScope ??
-      (state.draft.artistId
-        ? (artists.find((artist) => artist.id === state.draft.artistId) ?? null)
-        : null);
-    if (!saveScope && state.draft.artistId && !selectedArtist) {
-      // The record disappeared while this draft was open. Fall back to the
-      // legacy text (if any) so the next Save can still succeed.
-      state.draft.artistId = "";
-      state.draft.keepLegacyArtist = Boolean(state.draft.legacyArtist.trim());
+    // The dropdown drives filing/moving in every scope; a missing live record
+    // is handled below by resetting to the scope/legacy fallback.
+    const selectedArtist = state.draft.artistId
+      ? (artists.find((artist) => artist.id === state.draft.artistId) ?? null)
+      : null;
+    if (state.draft.artistId && !selectedArtist) {
+      // The record disappeared while this draft was open. In an artist scope
+      // fall back to that scope's artist; in Unfiled keep legacy text if any.
+      const fallbackScope = activeScopeArtist();
+      state.draft.artistId = fallbackScope?.id ?? "";
+      state.draft.keepLegacyArtist =
+        !fallbackScope && Boolean(state.draft.legacyArtist.trim());
       setStatus(
         "That artist is no longer available. Pick another artist and save again.",
         "error",
@@ -5992,16 +5985,15 @@ function buildLibraryEditor(
       renderLibrary();
       return;
     }
-    const artistSnapshot = saveScope
-      ? saveScope.name.trim()
-      : (selectedArtist?.name.trim() ||
-        (state.draft.keepLegacyArtist ? trimmedOrNull(state.draft.legacyArtist) : null));
+    const artistSnapshot =
+      selectedArtist?.name.trim() ||
+      (state.draft.keepLegacyArtist ? trimmedOrNull(state.draft.legacyArtist) : null);
 
     const edited: Song = {
       id: song.id,
       title,
       artist: artistSnapshot,
-      artist_id: (saveScope ?? selectedArtist)?.id ?? null,
+      artist_id: selectedArtist?.id ?? null,
       bpm,
       key: trimmedOrNull(state.draft.key),
       tuning: trimmedOrNull(state.draft.tuning),
@@ -6094,6 +6086,15 @@ async function saveEditedLibrarySong(
   }
 
   const index = songs.findIndex((song) => song.id === saved.id);
+  const previousResolvedArtist =
+    index >= 0 ? resolveArtistForSong(songs[index], artists) : null;
+  const savedResolvedArtist = resolveArtistForSong(saved, artists);
+  let baseStatus = `Updated “${saved.title}” in the library.`;
+  if (savedResolvedArtist && previousResolvedArtist?.id !== savedResolvedArtist.id) {
+    baseStatus = previousResolvedArtist
+      ? `Moved “${saved.title}” to ${artistLabel(savedResolvedArtist)}.`
+      : `Filed “${saved.title}” under ${artistLabel(savedResolvedArtist)}.`;
+  }
   if (index >= 0) {
     songs[index] = saved;
   } else {
@@ -6122,6 +6123,7 @@ async function saveEditedLibrarySong(
     closedEditor && focusTarget !== null && shouldRestoreEditorFocus(focusTarget);
   const hiddenByFilter = state.hiddenByFilter;
 
+  renderScopePicker();
   renderLanding();
   renderLibrary();
 
@@ -6129,7 +6131,7 @@ async function saveEditedLibrarySong(
   // never stack the modal on another draft that somehow took over the row.
   // This initial status is terminal here, so it carries the warning once.
   if (!closedEditor) {
-    announce(`Updated “${saved.title}” in the library.`, "success");
+    announce(baseStatus, "success");
     return;
   }
 
@@ -6145,13 +6147,13 @@ async function saveEditedLibrarySong(
   if (dialogWillFollow) {
     // Replace the stale "Saving…" status before the dialog without carrying
     // the warning; the dialog outcome statuses announce it exactly once.
-    setStatus(`Updated “${saved.title}” in the library.`, "success");
+    setStatus(baseStatus, "success");
   }
   // Otherwise the terminal branch below is the only announcement.
 
   if (plan.targets.length === 0) {
     announce(
-      `Updated “${saved.title}” in the library.${dirtySkipNote ? ` ${dirtySkipNote}` : ""}`,
+      `${baseStatus}${dirtySkipNote ? ` ${dirtySkipNote}` : ""}`,
       "success",
     );
     if (restoreEditorFocus) focusLibraryEditButton(saved.id);
@@ -6284,6 +6286,7 @@ async function duplicateLibrarySong(song: Song): Promise<void> {
     const saved = await api.saveSong(copy);
     songs.push(saved);
     sortSongsByTitle();
+    renderScopePicker();
     renderLanding();
     renderLibrary();
     const sourceTitle = song.title.trim() || "Untitled song";
@@ -6367,6 +6370,7 @@ async function deleteLibrarySong(song: Song): Promise<void> {
       libraryEditor = null;
       pendingLibraryEditorFocus = null;
     }
+    renderScopePicker();
     renderLanding();
     renderLibrary();
     setStatus(`Removed “${song.title}” from the library.`);
@@ -6401,21 +6405,25 @@ function renderNewSongArtistOptions(): void {
 }
 
 /**
- * Fills an artist `<select>` with **No artist**, every record, and (when the
- * song still has legacy text) an option that keeps that text unchanged.
+ * Fills an artist `<select>` with every record and, when `allowUnfiled` is on
+ * (Unfiled scope/add form), **No artist** plus an option that keeps legacy
+ * text unchanged.
  */
 function renderArtistSelectOptions(
   select: HTMLSelectElement,
   selection: { artistId: string; legacyArtist: string; keepLegacyArtist: boolean },
+  allowUnfiled = true,
 ): void {
   const fragment = document.createDocumentFragment();
-  fragment.append(artistOption("", "No artist"));
+  if (allowUnfiled) {
+    fragment.append(artistOption("", "No artist"));
+  }
 
   for (const artist of artists) {
     fragment.append(artistOption(artist.id, artistLabel(artist)));
   }
 
-  const legacy = selection.legacyArtist.trim();
+  const legacy = allowUnfiled ? selection.legacyArtist.trim() : "";
   if (legacy) {
     fragment.append(artistOption(LEGACY_ARTIST_VALUE, `Keep text: “${legacy}”`));
   }

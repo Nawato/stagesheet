@@ -19,8 +19,8 @@ commit as each change.
   scope's songs (resolved identity), and the badge counts the scope — totals
   live on the landing page. One-click add (auto-assigned to the scope artist),
   inline row editing with the add form's validation and field limits (stable
-  id, re-sorted and re-rendered after save, owning artist read-only in a scope
-  and filed through the dropdown only in the Unfiled scope), per-row duplicate
+  id, re-sorted and re-rendered after save, Artist dropdown in every scope:
+  moves between live artists in an artist scope or files from Unfiled), per-row duplicate
   under a new id, and delete with confirmation. Free-text tuning and capo (max
   24 chars each; capo trimmed/blank→none, no transposition) are part of search,
   the add form, the library editor, and each setlist song's editor details.
@@ -90,6 +90,20 @@ commit as each change.
   an ordinary dirty draft; cancel/Escape creates nothing; both buttons are
   unavailable in the Unfiled scope. The same modal shell now backs the #29
   lookup dialog. No model/storage/schema change; desktop QA pending.
+- Move songs between artists (#13): the inline library editor's Artist
+  dropdown works in artist scopes too (all live artists, no `No artist`/legacy
+  keep-text option), saving through the normal `save_song` path with mandatory
+  `artist_id` and refreshed name snapshot. Resolved-artist comparison picks the
+  status: real moves report `Moved “<title>” to <artist>.`, Unfiled filing
+  reports `Filed “<title>” under <artist>.`, and legacy same-named adoption
+  stays `Updated “<title>” in the library.` (and stays in scope). The song
+  leaves the current scope only on a real move; scope counts/list and the
+  `Unfiled (N)` picker label re-render (also after library add/duplicate/
+  delete), and focus falls back to search when the row disappears. The Unfiled
+  scope keeps its filing choices; the Artist label wraps its select and
+  duplicate hints span the grid row. Setlist snapshot items stay untouched and
+  Feature 28 offers remain filed/in-scope only (none after moving out of
+  scope). Desktop QA pending.
 - Durable storage writes (#16): shared `write_file_atomic` writes a temp file,
   `sync_all`s it, atomically renames over the destination (Unix and Windows
   replace; old Windows remove-then-rename block removed), removes the temp on
@@ -361,8 +375,8 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
 - Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, frontend
-  test harness #10, undo design #11, S/M/L presets #12, moving songs between
-  artists #13, propagation follow-ups #14, persistent logo retry #15,
+  test harness #10, undo design #11, S/M/L presets #12, propagation
+  follow-ups #14, persistent logo retry #15,
   dependency-light test crate #17, waived Feature 27 items #19, stale README
   backup docs #20, a11y conformance target #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,

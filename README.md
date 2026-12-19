@@ -132,11 +132,16 @@ StageSheet is artist-first:
   button offers starter break skeletons (a 45-minute set, two sets with an
   intermission, three wedding sets) — breaks only, editable; cancel/Escape
   creates nothing and no template is persisted.
+- The inline library editor's Artist dropdown works in artist scopes too:
+  choosing another artist moves the song there on Save (scope counts/list and
+  the header `Unfiled (N)` count refresh; the song leaves the current scope)
+  while saved setlist item snapshots stay untouched. A legacy same-named row
+  adopts the active scope artist in place (status stays “Updated”).
 - Setlist items are gig **snapshots**: library edits never silently rewrite
   them. After load/save with matching in-scope copies, one safe-default
   dialog offers to update them (Keep focused; declined copies stay
-  byte-identical). Moving a song between artists is delete + re-add in the
-  target scope.
+  byte-identical). Cross-artist propagation offers stay off even after a
+  move.
 - A setlist's logo resolves own file → artist file → none, at the
   **setlist's own** width/alignment (10–80 mm). Changing an artist's image
   offers Keep (pin the old file per setlist) vs Use new (zero setlist

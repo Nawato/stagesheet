@@ -260,10 +260,17 @@ Serde notes:
   the active artist's songs (`resolveArtistForSong()` identity: id-backed
   plus same-named legacy text), combined with search, Has-tuning, and sort;
   the badge counts the scope, totals live on the landing page. Add
-  auto-assigns the active artist (no dropdown in an artist scope); the
-  inline editor shows the owning artist read-only and adopts it on save —
-  moving a song between artists is out of scope (delete + re-add in the
-  target library). New setlists pre-assign the active artist; **New** creates
+  auto-assigns the active artist (no dropdown in an artist scope). The
+  inline library editor's Artist dropdown works in every scope: an artist
+  scope lists live artists (no `No artist`/legacy keep-text choice) and saving
+  goes through the normal `save_song` path (mandatory `artist_id`, name
+  snapshot updated). A legacy same-named row starts on the active scope artist
+  and adopts it on save unless changed; only a real artist change moves the
+  song to another scope (scope counts/list and the `Unfiled (N)` picker label
+  refresh; adopted rows stay `Updated`). The Unfiled scope retains
+  `No artist`/`Keep text` choices and files songs under a picked artist.
+  Moving never rewrites setlist item snapshots and Feature 28 offers stay
+  in-scope/filed-only (moving out of scope offers nothing). New setlists pre-assign the active artist; **New** creates
   an empty setlist in one click, while the adjacent **Templates** button
   opens a break-only starter dialog (45-minute set: `Break` 5 min; two sets
   with an intermission: `Intermission` 15 min; three wedding sets: `Dinner`

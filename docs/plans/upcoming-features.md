@@ -855,7 +855,8 @@ with per-record status; decline keeps Unfiled). `activeArtistId` is in-memory
 only. The Unfiled scope shows resolve-null songs and live-null setlists; New
 is disabled there; the song Add form and the Feature 12 editor dropdown return
 only there (targeting any artist), while an artist scope auto-assigns on Add
-and shows the owning artist read-only in the editor (adopted on save).
+and shows the owning artist read-only in the editor (adopted on save; issue
+#13 later made the editor dropdown live in artist scopes for moving songs).
 Unfiled setlists file through a `File under…` select; the retired editor
 Artist select is gone, and saving unfiled from the editor surfaces the backend
 message. Artist delete confirms
@@ -914,17 +915,19 @@ stays as the stale-cache guard.
   landing page) — locked decision.
 - The add form assigns the active artist automatically (no artist dropdown
   in an artist scope; the Unfiled scope restores it, see below). The
-  Feature 12 inline editor shows the owning artist read-only; moving a
-  song between artists is out of scope (mis-filed songs: delete + re-add
-  in the right library, consistent with copy semantics).
+  Feature 12 inline editor originally showed the owning artist read-only;
+  issue #13 later added an Artist dropdown for moving a song between artists
+  through the normal save path (snapshots stay untouched).
 - Header artist picker = scope switcher: artist entries plus
   `Unfiled (N)`; switching re-scopes library, setlist list, badge, and
   landing-offer state. A dirty editor follows the existing setlist-switch
   guard (save or confirm discard) before the scope changes. New setlists
   pre-assign the active artist (Feature 16 behavior, now the only path).
-- Unfiled scope: shows unfiled songs and setlists. The song Add form and
-  the Feature 12 editor's artist dropdown reappear **only here** (target:
-  any artist, so new and existing songs can be filed on save), and each
+- Unfiled scope: shows unfiled songs and setlists. The song Add form's artist
+  dropdown reappears here (target: any artist, so new songs can be filed on
+  save); the Feature 12 editor dropdown started here and since issue #13 also
+  appears in artist scopes to move songs (Unfiled keeps `No artist`/`Keep
+  text`). Each
   unfiled setlist gets a `File under…` select; filing saves through the
   normal commands and moves the record into its artist scope. Saving an
   unfiled setlist from the editor fails with the unfiled message until it
@@ -1787,8 +1790,9 @@ stands).
 ### Out of scope (stay open)
 
 Global/per-song auto-sync toggles, bulk "sync all songs" tool, cross-artist
-propagation, moving songs between artists, legacy-text fuzzy matching, changing
-the Feature 12 default to auto-sync, export/print layout changes.
+propagation, legacy-text fuzzy matching, changing
+the Feature 12 default to auto-sync, export/print layout changes. (Moving
+songs between artists shipped separately as issue #13.)
 
 ### Build order
 
@@ -1969,7 +1973,8 @@ through the existing resolved-config path.
 ### Out of scope (stay open)
 
 S/M/L sizing, vector/selectable PDF, logo bytes in backups, bulk resize tool,
-moving songs between artists, export/print layout changes.
+export/print layout changes. (Moving songs between artists shipped separately
+as issue #13.)
 
 ### Build order
 
@@ -2553,6 +2558,52 @@ div for `aria-describedby` adds structure for no new info); “put on-paper
 notes in Comment” depends on the Comment toggle being on (default on, matches
 issue wording); narrow-grid wrapping to ~3 lines is safe and awaits desktop
 visual QA.
+
+## Move songs between artists in the inline editor (issue #13) — Done
+
+The inline library editor's Artist dropdown now renders in artist scopes too
+(all live artists; no `No artist` or `Keep text` option there because saves
+require an artist). In the Unfiled scope it keeps `No artist`/`Keep text` and
+files under a picked artist. A legacy same-named row in an artist scope starts
+on the active scope artist (`draftFromSong`) and adopts it on save unless the
+user changes the dropdown. Save builds the song with the selected live
+artist's id and current name snapshot and goes through normal `save_song`
+(mandatory-`artist_id` validation); choosing an unavailable record keeps the
+existing error/reset path (in an artist scope it falls back to that scope's
+artist, otherwise legacy text). Status compares resolved artists before/after:
+real artist changes report `Moved “<title>” to <artist>.`, filing out of
+Unfiled reports `Filed “<title>” under <artist>.`, and legacy same-named
+adoption stays `Updated “<title>” in the library.` On success the cache
+re-renders, scope counts/list and the `Unfiled (N)` picker label update, a
+song moved to a different artist leaves the current scope, and focus falls
+back to library search when the edited row no longer exists. Duplicate-title
+hints follow the selected destination live; the editor Artist label wraps its
+select and the duplicate hint spans the grid row.
+
+Setlist item snapshots are never rewritten by the move, and Feature 28
+propagation stays filed/in-scope-only: a moved song is out of scope so
+`planLibrarySongPropagation` offers nothing (no cross-artist offers). The
+duplicate-title and Unfiled filing behaviors are preserved; no model, storage,
+IPC, schema, or backup change. Manual desktop QA pending (move between
+artists, Unfiled filing, duplicate hint across destinations, snapshot
+preservation, focus/status, backup round trip).
+
+### Shipped notes
+
+`draftFromSong()` seeds the dropdown with the song's record or, for a legacy
+same-named row in an artist scope, the active scope artist; `renderArtistSelectOptions()`
+takes `allowUnfiled` (false in artist scopes, hiding `No artist`/`Keep text`).
+`saveEditedLibrarySong()` compares resolved artists before/after for the
+`Updated`/`Filed`/`Moved` status and now refreshes the scope picker so
+`Unfiled (N)` stays current (also after library Add/Duplicate/Delete).
+
+Reviewed 2026-12-19: UX/UI designer, frontend developer; fixed resolved-artist
+status wording (adoption/filing/move), `Unfiled (N)` count refresh, label
+wrapping/aria, full-row duplicate hint, missing-record fallback, and docs;
+re-reviews approved. Waived/deferred minors: destination duplicate hint has no
+live-region announcement (pre-existing #31 pattern; save status announces it);
+missing-record fallback drops focus on re-render (rare record-disappears path);
+desktop manual QA pending.
 
 ## Roadmap backlog (prioritized)
 

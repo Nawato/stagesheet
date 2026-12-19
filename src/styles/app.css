@@ -2236,12 +2236,3 @@ input[type="file"]::file-selector-button {
   flex-wrap: wrap;
   gap: 8px;
 }
-
-/* Read-only owning artist in the library editor (artist scope). */
-.item-readonly {
-  display: flex;
-  align-items: center;
-  min-height: var(--tap);
-  color: var(--ink);
-  font-size: 13px;
-}
