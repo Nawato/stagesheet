@@ -1,5 +1,5 @@
 /**
- * PDF/PNG export for the printable sheet.
+ * PDF/PNG/text export for the printable sheet.
  *
  * The sheet is a fixed A4 box with `overflow: hidden`, so the exporter never
  * reuses the preview's `--sheet-fit`. It temporarily applies the `.multipage`
@@ -13,6 +13,10 @@
  * last page), and WebKitGTK's native print path does not repeat table header or
  * footer groups either (WebKit bug 17205). `window.print()` remains the
  * text-sharp paper path; everything in the exported sheet is rasterized.
+ *
+ * Text export (#26) shares the save/open flow but builds its content from the
+ * setlist snapshot directly: no raster and no preflight dialog — it is a
+ * share copy, not paper.
  */
 
 import { jsPDF } from "jspdf";
@@ -22,7 +26,16 @@ import { writeFile } from "@tauri-apps/plugin-fs";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { downloadDir, join } from "@tauri-apps/api/path";
 
+import {
+  formatBreakDuration,
+  formatDuration,
+  formatGigDate,
+  formatRuntime,
+  setlistDurationSecs,
+} from "./format";
 import { storedLogoDataUrl } from "./logo";
+import { breakCommentText, breakLabelText, songCommentText } from "./sheet";
+import { withSheetDefaults } from "./types";
 import type { LogoConfig, Setlist } from "./types";
 
 const A4_WIDTH_MM = 210;
@@ -134,18 +147,110 @@ export async function exportSetlist(request: ExportRequest): Promise<ExportOutco
 
   await writeFile(path, bytes);
 
-  let opened = false;
-  let openError: string | undefined;
-  if (request.openAfterExport) {
-    try {
-      await openPath(path);
-      opened = true;
-    } catch (error) {
-      openError = describeError(error);
+  const { opened, openError } = await openExportedFile(path, request.openAfterExport);
+
+  return { status: "exported", path, opened, openError, logoWarning };
+}
+
+/** Minimal request for the plain-text export: no sheet DOM or logo is read. */
+export interface TextExportRequest {
+  setlist: Setlist;
+  openAfterExport: boolean;
+}
+
+/**
+ * Runs the text export: save dialog → build from the snapshot → write →
+ * optional open. The caller snapshots the editor state before any await, so
+ * the dialog cannot observe later edits.
+ */
+export async function exportSetlistText(request: TextExportRequest): Promise<ExportOutcome> {
+  const fileName = exportFileName(request.setlist.title, "txt");
+  const path = await promptForPath(fileName, "txt");
+  if (!path) return { status: "canceled" };
+
+  const bytes = new TextEncoder().encode(buildSetlistText(request.setlist));
+  await writeFile(path, bytes);
+
+  const { opened, openError } = await openExportedFile(path, request.openAfterExport);
+
+  return { status: "exported", path, opened, openError };
+}
+
+/**
+ * Plain-text setlist for sharing: sheet header, numbered songs, breaks, and
+ * the sheet footer as text. Fields follow the sheet's column visibility
+ * (Tuning only when toggled on and at least one song has it); absent fields
+ * are omitted, never dashed. Song comments sit on their own indented line;
+ * the break label (default `Break`) and comment follow `show_comment`, as on
+ * the sheet, with the comment trailing the break line. No artist names,
+ * matching the sheet rule. Newlines inside any field collapse to one space.
+ */
+export function buildSetlistText(setlist: Setlist): string {
+  const title = oneLine(setlist.title) || "Untitled setlist";
+  const options = withSheetDefaults(setlist.sheet_options);
+  const hasTuning =
+    options.show_tuning &&
+    setlist.items.some((item) => "Song" in item && Boolean(item.Song.tuning?.trim()));
+
+  const lines: string[] = [title];
+  const meta = [oneLine(setlist.venue), oneLine(formatGigDate(setlist.date))]
+    .filter(Boolean)
+    .join(" · ");
+  if (meta) lines.push(meta);
+  lines.push("");
+
+  if (setlist.items.length === 0) {
+    lines.push("No songs yet — add songs from the library.");
+  } else {
+    let songNumber = 0;
+    for (const item of setlist.items) {
+      if ("Song" in item) {
+        songNumber += 1;
+        const song = item.Song;
+        const fields: string[] = [];
+        const key = oneLine(song.key);
+        if (options.show_key && key) fields.push(key);
+        const tuning = oneLine(song.tuning);
+        if (hasTuning && tuning) fields.push(tuning);
+        if (options.show_tempo && song.bpm) fields.push(`${song.bpm} BPM`);
+        if (options.show_duration && song.duration_secs != null) {
+          const duration = formatDuration(song.duration_secs);
+          if (duration !== "—") fields.push(duration);
+        }
+        const lineParts = [oneLine(song.title)];
+        if (fields.length > 0) lineParts.push(`(${fields.join(", ")})`);
+        lines.push(`${songNumber}. ${lineParts.filter(Boolean).join(" ")}`.trimEnd());
+
+        if (options.show_comment) {
+          const comment = songCommentText(song.notes);
+          if (comment) lines.push(`   ${oneLine(comment)}`);
+        }
+      } else {
+        // Like the sheet row: duration always; label and comment gated by
+        // the Comment toggle (`Break` default when no label is set).
+        const parts: string[] = [];
+        if (options.show_comment) parts.push(oneLine(breakLabelText(item.Break.label)));
+        parts.push(formatBreakDuration(item.Break.duration_secs));
+        if (options.show_comment) {
+          const comment = breakCommentText(item.Break.note);
+          if (comment) parts.push(oneLine(comment));
+        }
+        lines.push(parts.filter(Boolean).join(" · "));
+      }
     }
   }
 
-  return { status: "exported", path, opened, openError, logoWarning };
+  const songCount = setlist.items.filter((item) => "Song" in item).length;
+  lines.push(
+    "",
+    `${songCount} ${songCount === 1 ? "song" : "songs"} · ${formatRuntime(setlistDurationSecs(setlist))} · StageSheet`,
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+/** Trims a field and collapses any internal newline run to a single space. */
+function oneLine(value: string | null | undefined): string {
+  return value?.replace(/(\r\n|\r|\n)+/g, " ").trim() ?? "";
 }
 
 // ---------------------------------------------------------------------------
@@ -638,7 +743,10 @@ export function buildPngBytes(canvas: HTMLCanvasElement): Uint8Array {
 // File handling
 // ---------------------------------------------------------------------------
 
-async function promptForPath(fileName: string, format: ExportFormat): Promise<string | null> {
+async function promptForPath(
+  fileName: string,
+  format: ExportFormat | "txt",
+): Promise<string | null> {
   let defaultPath = fileName;
   try {
     defaultPath = await join(await downloadDir(), fileName);
@@ -646,13 +754,15 @@ async function promptForPath(fileName: string, format: ExportFormat): Promise<st
     // Fall back to a bare file name; the dialog still opens in a user folder.
   }
 
+  const label = format === "pdf" ? "PDF" : format === "png" ? "PNG" : "Text";
   const result = await save({
-    title: format === "pdf" ? "Export setlist as PDF" : "Export setlist as PNG",
+    title: `Export setlist as ${label}`,
     defaultPath,
     canCreateDirectories: true,
     filters: [
       {
-        name: format === "pdf" ? "PDF document" : "PNG image",
+        name:
+          format === "pdf" ? "PDF document" : format === "png" ? "PNG image" : "Text file",
         extensions: [format],
       },
     ],
@@ -660,7 +770,7 @@ async function promptForPath(fileName: string, format: ExportFormat): Promise<st
   return result ?? null;
 }
 
-function exportFileName(title: string, extension: ExportFormat): string {
+function exportFileName(title: string, extension: string): string {
   const base = title
     .trim()
     .replace(/[\u0000-\u001f\\/:*?"<>|]/g, "")
@@ -718,6 +828,19 @@ function decodeBase64(base64: string): Uint8Array {
     bytes[index] = binary.charCodeAt(index);
   }
   return bytes;
+}
+
+async function openExportedFile(
+  path: string,
+  openAfterExport: boolean,
+): Promise<{ opened: boolean; openError?: string }> {
+  if (!openAfterExport) return { opened: false };
+  try {
+    await openPath(path);
+    return { opened: true };
+  } catch (error) {
+    return { opened: false, openError: describeError(error) };
+  }
 }
 
 function describeError(error: unknown): string {

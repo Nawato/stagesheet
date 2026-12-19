@@ -281,18 +281,18 @@ function buildBreakRow(
 }
 
 /** Song comment, or `null` when empty or the Comment toggle is off. */
-function songCommentText(note: string | null | undefined): string | null {
+export function songCommentText(note: string | null | undefined): string | null {
   const trimmed = note?.trim();
   return trimmed ? trimmed : null;
 }
 
 /** Custom label, falling back to the generic `Break` heading. */
-function breakLabelText(label: string | null | undefined): string {
+export function breakLabelText(label: string | null | undefined): string {
   return label?.trim() || "Break";
 }
 
 /** Break comment, or `null` when empty. */
-function breakCommentText(note: string | null | undefined): string | null {
+export function breakCommentText(note: string | null | undefined): string | null {
   const trimmed = note?.trim();
   return trimmed ? trimmed : null;
 }

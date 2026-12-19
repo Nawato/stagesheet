@@ -18,7 +18,7 @@ import {
   parseDuration,
   setlistDurationSecs,
 } from "./format";
-import { exportSetlist } from "./exporter";
+import { exportSetlist, exportSetlistText } from "./exporter";
 import type { ExportFormat } from "./exporter";
 import { storedLogoUrl } from "./logo";
 import { A4_CONTENT_HEIGHT_PX, renderSheetPages } from "./pages";
@@ -424,9 +424,13 @@ function bindEvents(): void {
   for (const item of exportMenuItems) {
     item.addEventListener("click", () => {
       const format = item.dataset.exportFormat;
-      if (format !== "pdf" && format !== "png") return;
-      closeExportMenu();
-      void exportCurrent(format);
+      if (format === "txt") {
+        closeExportMenu();
+        void exportTextCurrent();
+      } else if (format === "pdf" || format === "png") {
+        closeExportMenu();
+        void exportCurrent(format);
+      }
     });
   }
   document.addEventListener("pointerdown", (event) => {
@@ -1724,6 +1728,55 @@ async function exportCurrent(format: ExportFormat): Promise<void> {
     // Export prep mutates the sheet's inline styles and table markup; a fresh
     // render restores the preview and re-applies the page-mode fit.
     renderSheet();
+  }
+}
+
+/**
+ * Exports the current draft as plain text: a share copy, not paper, so there
+ * is no preflight dialog and no save is forced. The snapshot is cloned before
+ * the dialog await, and the usual export locks hold for the save/open flow.
+ */
+async function exportTextCurrent(): Promise<void> {
+  if (!current || printExportGuard()) return;
+  if (!backendAvailable) {
+    setStatus("Local backend unavailable — export needs the desktop app.", "error");
+    return;
+  }
+
+  const snapshot = cloneSetlist(current);
+  exporting = true;
+  if (isExportMenuOpen()) closeExportMenu();
+  syncExportControls(true);
+  syncCaptureLock(true);
+  setStatus("Preparing TXT export…");
+
+  try {
+    const outcome = await exportSetlistText({
+      setlist: snapshot,
+      openAfterExport: exportOpenAfterInput.checked,
+    });
+
+    if (outcome.status === "canceled") {
+      setStatus("Export canceled.");
+      return;
+    }
+
+    const openNote = outcome.opened
+      ? " Opened in the system viewer."
+      : outcome.openError
+        ? ` The file was saved, but it could not be opened: ${outcome.openError}`
+        : "";
+    setStatus(
+      `Exported TXT: ${baseName(outcome.path)}${openNote}`,
+      outcome.openError ? "error" : "success",
+    );
+  } catch (error) {
+    setStatus(`Export failed: ${describeError(error)}`, "error");
+  } finally {
+    exporting = false;
+    syncExportControls(false);
+    syncCaptureLock(false);
+    renderScopePicker();
   }
 }
 

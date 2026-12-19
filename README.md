@@ -142,7 +142,9 @@ must be re-imported manually. Details, guards, and version rules:
 dirty-auto-save print path) opens the native print dialog — the text-sharp
 paper path. **Export** renders PDF/PNG at 300 dpi A4 (2480 px wide) with
 repeated header/footer, `Page N / M` in PDFs, and an "Open after export"
-option. Exported text is bitmap by design. Per-setlist column toggles and
+option. Exported text is bitmap by design. Export also saves a plain-text
+(.txt) running order for sharing in chat/mail (no preflight; Markdown
+deferred). Per-setlist column toggles and
 Single/Multiple page layout apply identically to preview, print, and export.
 The editor's optional target runtime compares the running total (breaks
 included) against the gig slot; it is never printed. Before printing or

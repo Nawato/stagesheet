@@ -74,6 +74,9 @@ commit as each change.
   scope artist); a clean setlist prints/exports directly, and proceeding
   continues the existing flows unchanged. Print/Export also refuse during
   backup/restore and other locked states.
+- Plain-text export: the Export menu also saves a `.txt` running order from
+  the current draft (sheet-options visibility mirrored, no per-song artist,
+  no preflight, open-after-export honored); Markdown is deferred.
 - Per-artist workspace scoping with a landing page for artist
   creation/selection/management (name + logo image, or a selection
   list with thumbnails and song/setlist counts plus per-row Edit/Delete and
@@ -302,7 +305,6 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   Feature 27 items #19, stale README backup docs #20, a11y conformance target
   #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
-  and #25 preflight implemented above): plain-text setlist export #26,
-  per-song
+  #25 preflight, and #26 text export implemented above): per-song
   setlist history #27, capo field #28, reverse song lookup #29, date-grouped
   setlist picker #30, duplicate-title warning #31, starter templates #32.

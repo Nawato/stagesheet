@@ -572,6 +572,10 @@ model fields are snake_case.
   header/footer-adjusted 271 mm capacity the PDF compositor uses, so the frame
   count and the exported page count match. Never feed the framed preview to the
   exporter.
+- TXT export (`buildSetlistText` in `exporter.ts`): plain-text running order
+  from a draft snapshot (no forced save, no preflight), mirroring sheet
+  visibility (column toggles, Tuning rule, break label/comment gating,
+  footer) via the sheet text helpers; no per-song artist. Markdown deferred.
 - Saving uses `dialog.save()` + `fs.writeFile` (the dialog extends the fs scope
   to the selected file) and optionally `opener.openPath()` for the "Open after
   export" checkbox. There is no silent-print API; direct print stays one-click
