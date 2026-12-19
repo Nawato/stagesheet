@@ -203,10 +203,54 @@ WebView2/WKWebView when available):**
 | Print pagination differs per engine | Repeated thead/tfoot + `break-inside: avoid` already implemented; manual paper QA per engine |
 | App-crate `cargo test` needs webkit2gtk system libs locally and in CI | Dependency-light `stagesheet-core` crate (#17) carries the model/storage tests GUI-free (separate CI job); README prerequisite + `.github/workflows/ci.yml` installs the packages for the app job |
 | Temp+rename writes had no `fsync`; a crash could lose the newest write | Mitigated by issue #16: temp file `sync_all()` before atomic rename (also for logo imports), failed writes clean up their temp file, and Unix parents are fsynced after rename; Windows directory fsync is a documented no-op. Backup/restore remains the escape hatch. |
-| `songs.json` degrades past ~1000 songs / slow search | Trigger to migrate to SQLite (P3) |
+| `songs.json` degrades past ~1000 songs / slow search | Trigger to migrate to SQLite (P3). Measured 2026-12-19 (#8 step 1): no degradation at 1k or 10k songs on the bench machine — migration deferred until the trigger; see "Storage benchmark" below |
 | Count-based column presets drifted for some toggle combos | Fixed by Feature 10: per-combination widths summing to 100% + alignment QA matrix |
 | Tall-sheet + overlay preview reads as cut-off text | Feature 11: paginated A4 frames with repeated header/footer for preview and print |
 | `zoom` in print CSS is WebKit/Blink-only | All Tauri engines are WebKit-family; revisit only if a plain-browser build is ever shipped |
+
+### Storage benchmark — SQLite trigger check (#8 step 1, 2026-12-19)
+
+Measure-first check of the `songs.json` whole-file risk row above. No SQLite
+migration was started; this only records whether the trigger is anywhere near.
+
+- **Harness:** measurement-only example
+  `src-tauri/crates/stagesheet-core/examples/bench_storage.rs` — run from
+  `src-tauri/` with `cargo run --release -p stagesheet-core --example bench_storage`.
+  It seeds a temp dir by writing pretty JSON directly (the same shape
+  `write_json` produces, so seeding avoids O(n²) whole-file rewrites), then
+  times the real `Storage` paths with a fresh `Storage` per run. `Storage`
+  keeps no cache, so every run re-reads and re-parses the file(s) from disk.
+  Seeded songs carry the full record shape (artist snapshot + `artist_id`,
+  BPM/key, some tuning/capo/duration/comment); setlists carry 15 songs + 1
+  break each. Reported values are medians of 7 runs; a repeat run agreed
+  within ~10%.
+- **Machine/profile:** AMD Ryzen 9 9950X3D, Linux x86_64, NVMe, warm OS page
+  cache (files just seeded), release profile (workspace `profile.release`).
+  Absolute ms are therefore optimistic; the headroom ratios are the result.
+  Re-run on modest hardware before acting on a future trigger.
+
+| Scenario | File size | `list_songs` median | `save_song` (1 record) median |
+| --- | --- | --- | --- |
+| 1,000 songs | 289,758 B (~290 KB) | 0.362 ms | 0.620 ms |
+| 10,000 songs | 2,897,588 B (~2.9 MB) | 3.735 ms | 6.590 ms |
+| 100 setlists | 606,327 B total (~6.1 KB/file) | `list_setlists` 1.057 ms | — |
+
+- **Vs interactive thresholds** (list < 50 ms, save < 50 ms feels instant):
+  at 10,000 songs list is ~13× under threshold and save (parse + whole-file
+  pretty rewrite + file fsync + rename + Unix directory fsync) ~7.6× under.
+  Cost is roughly linear (~0.37 µs/song list, ~0.66 µs/song save on this
+  machine), so the 50 ms save threshold projects to tens of thousands of
+  songs (~75k linear extrapolation here; ~15k on a 5× slower machine) —
+  not the ~1,000 the risk row feared.
+- **Recommendation: defer the SQLite migration.** Revisit when any of these
+  fires: real-world reports of library lag; the bench save/list medians
+  approaching ~25–50 ms on representative hardware (re-run this example);
+  or a feature needs server-side queries/indexes JSON files cannot serve.
+  When triggered, the migration is storage-internal (`Storage` behind the
+  same IPC/backup envelope), so the backup format need not change.
+- **Caveats:** warm page cache and NVMe flatter cold-start and fsync costs;
+  the IPC transfer of the list to the webview and frontend search/render
+  over it are not measured here (they scale with the same record count).
 
 ## Status log
 
