@@ -1927,6 +1927,18 @@ input[type="file"]::file-selector-button {
   overflow-wrap: anywhere;
 }
 
+.choice-dialog-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.choice-dialog-list li + li {
+  margin-top: 6px;
+}
+
 .choice-dialog-actions {
   display: flex;
   flex-wrap: wrap;

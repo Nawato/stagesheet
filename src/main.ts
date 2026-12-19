@@ -133,6 +133,10 @@ let restoring = false;
 const pendingLogoRemovals = new Set<string>();
 /** Frames currently rendered in multiple-page mode (the exact page count). */
 let renderedPageCount = 0;
+/** Applied Single-mode fit from the last fit-hint render; preflight reuses it. */
+let appliedSheetFit = 1;
+/** Whether the last fit-hint render was still overfull at the 50% floor. */
+let appliedSheetOverfull = false;
 /** True while a Feature 28 choice dialog owns the screen (unsaved-work guard). */
 let choiceDialogOpen = false;
 /** True while accepted propagation writes own the editor and its caches. */
@@ -1405,6 +1409,33 @@ function captureGuard(): boolean {
 }
 
 /**
+ * Refuses Print/Export while a busy state owns the editor, so no preflight
+ * dialog can open over a locked screen. Messages mirror the existing guards.
+ */
+function printExportGuard(): boolean {
+  // Like the scope-switch refusal, these use the persistent "error" kind so
+  // the reason does not auto-clear while the user is still looking for it.
+  if (propagationBusy) {
+    setStatus("Updating setlist copies — wait for it to finish.", "error");
+    return true;
+  }
+  if (exporting) {
+    setStatus("Export in progress — wait for it to finish.", "error");
+    return true;
+  }
+  if (backingUp) {
+    setStatus("Backup in progress — wait for it to finish.", "error");
+    return true;
+  }
+  if (restoring) {
+    setStatus("Restore in progress — wait for it to finish.", "error");
+    return true;
+  }
+  if (choiceDialogOpen) return true;
+  return false;
+}
+
+/**
  * Locks item editing, meta inputs, and scope switching for the capture.
  * The exporter works from a snapshot taken before the lock, so edits made
  * after the capture restores and re-renders cannot tear it.
@@ -1449,9 +1480,156 @@ function syncPropagationLock(locked: boolean): void {
   syncExportControls(locked);
 }
 
+/**
+ * Non-blocking Print/Export preflight warnings computed from the current
+ * draft (the same state the preview renders, saved or not). The fit warning
+ * reuses the fit the preview hint already applied; it never re-measures.
+ */
+function buildPreflightWarnings(setlist: Setlist): string[] {
+  const warnings: string[] = [];
+  const options = withSheetDefaults(setlist.sheet_options);
+  const songs: Song[] = [];
+  const zeroBreaks: BreakItem[] = [];
+  for (const item of setlist.items) {
+    if ("Song" in item) {
+      songs.push(item.Song);
+    } else if (item.Break.duration_secs === 0) {
+      zeroBreaks.push(item.Break);
+    }
+  }
+
+  if (setlist.items.length === 0) {
+    warnings.push("The running order is empty.");
+  }
+
+  const songCounts = new Map<string, { title: string; count: number }>();
+  for (const song of songs) {
+    const entry = songCounts.get(song.id);
+    if (entry) {
+      entry.count += 1;
+    } else {
+      songCounts.set(song.id, { title: displaySongTitle(song), count: 1 });
+    }
+  }
+  const duplicates = [...songCounts.values()].filter((entry) => entry.count > 1);
+  if (duplicates.length > 0) {
+    warnings.push(
+      `${countLabel(duplicates.length, "song")} ${duplicates.length === 1 ? "appears" : "appear"} more than once: ` +
+        `${dialogRecordNames(duplicates.map((entry) => `“${entry.title}” (${entry.count} times)`))}.`,
+    );
+  }
+
+  // Unique song ids matching a predicate, titled from their first occurrence,
+  // so a duplicated gig copy is only ever named once per warning.
+  const matchingTitles = (matches: (song: Song) => boolean): string[] => {
+    const ids = new Set<string>();
+    for (const song of songs) {
+      if (matches(song)) ids.add(song.id);
+    }
+    return [...ids].map((id) => songCounts.get(id)?.title ?? "Untitled song");
+  };
+
+  // Null-only like the sheet: a stored 0 renders "0:00", not the missing "—".
+  if (options.show_duration) {
+    const noDuration = matchingTitles((song) => song.duration_secs == null);
+    if (noDuration.length > 0) {
+      warnings.push(
+        `${countLabel(noDuration.length, "song")} ${noDuration.length === 1 ? "has" : "have"} no duration: ` +
+          `${dialogRecordNames(noDuration.map((title) => `“${title}”`))}.`,
+      );
+    }
+  }
+
+  if (options.show_key) {
+    const noKey = matchingTitles((song) => !song.key?.trim());
+    if (noKey.length > 0) {
+      warnings.push(
+        `${countLabel(noKey.length, "song")} ${noKey.length === 1 ? "has" : "have"} no key: ` +
+          `${dialogRecordNames(noKey.map((title) => `“${title}”`))}.`,
+      );
+    }
+  }
+
+  if (zeroBreaks.length > 0) {
+    const labeledNames: string[] = [];
+    for (const breakItem of zeroBreaks) {
+      const label = breakItem.label?.trim();
+      if (label) labeledNames.push(`“${label}”`);
+    }
+    const names =
+      labeledNames.length === zeroBreaks.length
+        ? `: ${dialogRecordNames(labeledNames)}`
+        : labeledNames.length > 0
+          ? `, including ${dialogRecordNames(labeledNames)}`
+          : "";
+    warnings.push(
+      `${countLabel(zeroBreaks.length, "break")} ${zeroBreaks.length === 1 ? "has" : "have"} ` +
+        `a length of ${formatBreakDuration(0)}${names}.`,
+    );
+  }
+
+  if (withPageModeDefaults(setlist.page_mode) === "Single") {
+    const percent = Math.round(appliedSheetFit * 100);
+    if (appliedSheetOverfull) {
+      warnings.push(
+        `Single-page fit is ${percent}% and the sheet is still overfull — content will be clipped; try multiple pages.`,
+      );
+    } else if (appliedSheetFit < LEGIBILITY_MIN_FIT) {
+      warnings.push(
+        `Single-page fit is ${percent}% — text may be too small to read (try multiple pages).`,
+      );
+    }
+  }
+
+  // Mirrors the summary's non-matching songs against the active scope.
+  const scope = activeScopeArtist();
+  if (scope) {
+    const mismatches = matchingTitles(
+      (song) => resolveArtistForSong(song, artists)?.id !== scope.id,
+    );
+    if (mismatches.length > 0) {
+      warnings.push(
+        `${countLabel(mismatches.length, "song")} ${mismatches.length === 1 ? "is" : "are"} not by ${artistLabel(scope)}: ` +
+          `${dialogRecordNames(mismatches.map((title) => `“${title}”`))}.`,
+      );
+    }
+  }
+
+  return warnings;
+}
+
+/**
+ * Shows the preflight warnings in the safe-default choice dialog: focus starts
+ * on "Back to editor" and Escape/Enter keep the user in the editor. Resolves
+ * true only for the explicit Print/Export anyway action; with no warnings it
+ * resolves true without showing anything.
+ */
+function showPreflightDialog(action: "print" | "export"): Promise<boolean> {
+  if (!current) return Promise.resolve(false);
+  const warnings = buildPreflightWarnings(current);
+  if (warnings.length === 0) return Promise.resolve(true);
+
+  const printing = action === "print";
+  return showChoiceDialog({
+    heading: `${printing ? "Before you print" : "Before you export"} — ${countLabel(warnings.length, "thing")} to check`,
+    body: warnings,
+    keepLabel: "Back to editor",
+    confirmLabel: printing ? "Print anyway" : "Export anyway",
+    restoreFocus: () => {
+      (printing ? printButton : exportButton).focus();
+    },
+  });
+}
+
 async function printCurrent(): Promise<void> {
-  if (blockDuringPropagation()) return;
-  if (!current || exporting) return;
+  if (!current || printExportGuard()) return;
+
+  // Preflight runs before the dirty auto-save below, so going back from the
+  // dialog leaves the draft exactly as it was.
+  if (!(await showPreflightDialog("print"))) {
+    setStatus("Print canceled.");
+    return;
+  }
 
   if (dirty && backendAvailable) {
     const saved = await saveCurrent();
@@ -1477,10 +1655,16 @@ let exporting = false;
  * exactly what the preview shows. `window.print()` stays the text-sharp path.
  */
 async function exportCurrent(format: ExportFormat): Promise<void> {
-  if (blockDuringPropagation()) return;
-  if (!current || exporting) return;
+  if (!current || printExportGuard()) return;
   if (!backendAvailable) {
     setStatus("Local backend unavailable — export needs the desktop app.", "error");
+    return;
+  }
+
+  // Preflight runs before the snapshot/lock below, so going back from the
+  // dialog starts no capture and leaves the draft exactly as it was.
+  if (!(await showPreflightDialog("export"))) {
+    setStatus("Export canceled.");
     return;
   }
 
@@ -1980,7 +2164,8 @@ function formatSongFieldList(fields: SongDataField[]): string {
 
 interface ChoiceDialogOptions {
   heading: string;
-  body: string;
+  /** A paragraph, or one list item per warning line. */
+  body: string | string[];
   keepLabel: string;
   confirmLabel: string;
   /** Restores focus to the originating/stable control once the modal is gone. */
@@ -2008,7 +2193,13 @@ function showChoiceDialog(options: ChoiceDialogOptions): Promise<boolean> {
 
   const heading = el("h2", undefined, options.heading);
   heading.id = titleId;
-  const body = el("p", "choice-dialog-body", options.body);
+  let body: HTMLElement;
+  if (Array.isArray(options.body)) {
+    body = el("ul", "choice-dialog-list");
+    body.append(...options.body.map((line) => el("li", undefined, line)));
+  } else {
+    body = el("p", "choice-dialog-body", options.body);
+  }
   body.id = bodyId;
   const actions = el("div", "choice-dialog-actions");
   const keepButton = el("button", "btn btn-primary", options.keepLabel);
@@ -3815,6 +4006,8 @@ function applySheetFit(fit: number): void {
 }
 
 function updateFitHint(fit: number, overfull: boolean): void {
+  appliedSheetFit = fit;
+  appliedSheetOverfull = overfull;
   if (isMultiPage()) {
     const pages = Math.max(1, renderedPageCount);
     previewMeta.textContent = `A4 · multiple pages · ${pages} ${

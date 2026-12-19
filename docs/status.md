@@ -67,6 +67,13 @@ commit as each change.
   `save_song` path in the active artist scope (per-title failures continue
   and report; editing, scope switches, and other library writes are refused
   while a batch runs; Unfiled scope refuses with a reason).
+- Preflight warnings: Print/Export first show a dismissible warning dialog
+  when the draft has problems (empty running order, duplicated songs,
+  missing duration/key where those columns show, zero-length breaks,
+  sub-legibility fit or overfull clipping in Single mode, songs not by the
+  scope artist); a clean setlist prints/exports directly, and proceeding
+  continues the existing flows unchanged. Print/Export also refuse during
+  backup/restore and other locked states.
 - Per-artist workspace scoping with a landing page for artist
   creation/selection/management (name + logo image, or a selection
   list with thumbnails and song/setlist counts plus per-row Edit/Delete and
@@ -294,8 +301,8 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   writes #16, dependency-light test crate #17, Feature 31 hint #18, waived
   Feature 27 items #19, stale README backup docs #20, a11y conformance target
   #21, Dependabot #22.
-- Suggested additions (2026-12-19; #23 paste bulk add and #24 runtime target
-  implemented above): preflight check #25, plain-text setlist export #26,
+- Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
+  and #25 preflight implemented above): plain-text setlist export #26,
   per-song
   setlist history #27, capo field #28, reverse song lookup #29, date-grouped
   setlist picker #30, duplicate-title warning #31, starter templates #32.
