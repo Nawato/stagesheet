@@ -355,7 +355,7 @@ tabular. The warning variant uses Caution Amber for the unsaved-changes state.
 
 ### Library and setlist rows
 Library rows are 10px-radius cards on Card Tint with the title at 650 and a
-12px tabular metadata line (key · tuning · BPM · duration). The active scope
+12px tabular metadata line (key · tuning · capo · BPM · duration). The active scope
 or filed setlist already names the artist, so the line repeats it only when
 the row resolves to a different — legacy or guest — artist. Setlist rows are a
 `26px / 1fr / auto` grid: number and drag grip, then title and meta, then

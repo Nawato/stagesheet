@@ -34,6 +34,8 @@ export interface Song {
   key: string | null;
   /** Free-text tuning label, e.g. `E Std` or `Drop D`; trimmed, max 24 chars. */
   tuning: string | null;
+  /** Free-text capo label, e.g. `2` or `Half step`; trimmed, max 24 chars. */
+  capo: string | null;
   duration_secs: number | null;
   notes: string | null;
 }

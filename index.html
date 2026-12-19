@@ -132,23 +132,33 @@
                 <option value="" selected>No artist</option>
               </select>
             </div>
+            <div class="field">
+              <label for="new-song-key">Key</label>
+              <input
+                id="new-song-key"
+                type="text"
+                placeholder="Em"
+                maxlength="12"
+                autocomplete="off"
+              />
+            </div>
             <div class="field-row">
-              <div class="field field-narrow">
-                <label for="new-song-key">Key</label>
-                <input
-                  id="new-song-key"
-                  type="text"
-                  placeholder="Em"
-                  maxlength="12"
-                  autocomplete="off"
-                />
-              </div>
               <div class="field">
                 <label for="new-song-tuning">Tuning</label>
                 <input
                   id="new-song-tuning"
                   type="text"
                   placeholder="E Std"
+                  maxlength="24"
+                  autocomplete="off"
+                />
+              </div>
+              <div class="field">
+                <label for="new-song-capo">Capo</label>
+                <input
+                  id="new-song-capo"
+                  type="text"
+                  placeholder="2"
                   maxlength="24"
                   autocomplete="off"
                 />
@@ -174,7 +184,7 @@
               <input
                 id="new-song-notes"
                 type="text"
-                placeholder="Count-in, capo, cue…"
+                placeholder="Count-in, cue…"
                 maxlength="140"
                 autocomplete="off"
               />

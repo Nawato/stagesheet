@@ -490,10 +490,6 @@ input[type="file"]::file-selector-button {
   flex: 1 1 0;
 }
 
-.field-narrow {
-  flex: 0 1 96px !important;
-}
-
 .field-date {
   flex: 0 1 168px !important;
 }
@@ -650,7 +646,8 @@ input[type="file"]::file-selector-button {
   border-top: 1px dashed var(--line);
 }
 
-.song-editor-wide {
+.song-editor-wide,
+.item-wide {
   grid-column: 1 / -1;
 }
 
@@ -1682,6 +1679,10 @@ input[type="file"]::file-selector-button {
   font-size: 13.5pt;
   font-weight: 650;
   line-height: 1.2;
+}
+
+.tuning-line {
+  display: block;
 }
 
 .song-notes {

@@ -23,6 +23,12 @@ pub const DEFAULT_LOGO_WIDTH_MM: f32 = 40.0;
 /// printed column is sized for short labels such as `E Std` or `Drop D`.
 pub const MAX_TUNING_CHARS: usize = 24;
 
+/// Longest accepted capo label, in characters after trimming.
+///
+/// Free-text like tuning; it prints in the tuning column, so it shares the
+/// tuning bound.
+pub const MAX_CAPO_CHARS: usize = 24;
+
 /// Longest accepted break label, in characters after trimming.
 ///
 /// Labels sit inline in the dashed break row, so they share the tuning bound.
@@ -195,7 +201,7 @@ pub struct Song {
     /// serde default so older files still load.
     #[serde(default)]
     pub key: Option<String>,
-    /// Free-text tuning label, e.g. `E Std`, `Drop D`, or `Capo 2`.
+    /// Free-text tuning label, e.g. `E Std` or `Drop D`.
     ///
     /// Stored trimmed, and whitespace-only values load as `None`, so older
     /// files without the field and empty form submissions compare equal.
@@ -205,6 +211,17 @@ pub struct Song {
         serialize_with = "serialize_trimmed_text"
     )]
     pub tuning: Option<String>,
+    /// Free-text capo label, e.g. `2` or `Half step`.
+    ///
+    /// Mirrors `tuning` exactly: trimmed in both directions, blank becomes
+    /// `None`, save-only length bound, no transposition theory. It prints in
+    /// the sheet's tuning column; missing in old files defaults to `None`.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_trimmed_text",
+        serialize_with = "serialize_trimmed_text"
+    )]
+    pub capo: Option<String>,
     #[serde(default)]
     pub duration_secs: Option<u32>,
     #[serde(default)]
@@ -221,6 +238,7 @@ impl Song {
             bpm: None,
             key: None,
             tuning: None,
+            capo: None,
             duration_secs: None,
             notes: None,
         }
@@ -244,6 +262,16 @@ impl Song {
             if trimmed.chars().count() > MAX_TUNING_CHARS {
                 return Err(format!(
                     "song tuning must be at most {MAX_TUNING_CHARS} characters"
+                ));
+            }
+        }
+
+        if let Some(capo) = &self.capo {
+            // Count the trimmed value so stray padding cannot fail validation.
+            let trimmed = capo.trim();
+            if trimmed.chars().count() > MAX_CAPO_CHARS {
+                return Err(format!(
+                    "song capo must be at most {MAX_CAPO_CHARS} characters"
                 ));
             }
         }
@@ -665,6 +693,7 @@ mod tests {
             bpm: Some(128),
             key: Some("Em".into()),
             tuning: Some("Drop D".into()),
+            capo: None,
             duration_secs,
             notes: None,
         }
@@ -1079,6 +1108,126 @@ mod tests {
     }
 
     #[test]
+    fn song_round_trips_with_and_without_capo() {
+        let with_capo = Song {
+            capo: Some("2".into()),
+            ..Song::new("Opener")
+        };
+        let json = serde_json::to_string(&with_capo).expect("serialize with capo");
+        assert!(json.contains("\"capo\":\"2\""));
+        assert_eq!(
+            serde_json::from_str::<Song>(&json).expect("deserialize with capo"),
+            with_capo
+        );
+
+        let without_capo = Song::new("Closer");
+        let json = serde_json::to_string(&without_capo).expect("serialize without capo");
+        assert!(json.contains("\"capo\":null"));
+        assert_eq!(
+            serde_json::from_str::<Song>(&json).expect("deserialize without capo"),
+            without_capo
+        );
+    }
+
+    #[test]
+    fn legacy_song_json_without_capo_loads_as_none() {
+        let legacy = r#"{
+            "id": "0f8c7a6e-2b3d-4c5e-8f90-1a2b3c4d5e6f",
+            "title": "Old Song",
+            "artist": "The Band",
+            "bpm": 120,
+            "key": "Em",
+            "tuning": "Drop D",
+            "duration_secs": 240,
+            "notes": null
+        }"#;
+
+        let song: Song = serde_json::from_str(legacy).expect("legacy song parses");
+        assert_eq!(song.capo, None);
+        assert!(song.validate().is_ok());
+    }
+
+    #[test]
+    fn capo_is_trimmed_and_blank_becomes_none() {
+        let song: Song = serde_json::from_str(
+            r#"{
+                "id": "0f8c7a6e-2b3d-4c5e-8f90-1a2b3c4d5e6f",
+                "title": "Opener",
+                "capo": "  2  "
+            }"#,
+        )
+        .expect("song parses");
+        assert_eq!(song.capo.as_deref(), Some("2"));
+
+        let blank: Song = serde_json::from_str(
+            r#"{
+                "id": "0f8c7a6e-2b3d-4c5e-8f90-1a2b3c4d5e6f",
+                "title": "Opener",
+                "capo": "   "
+            }"#,
+        )
+        .expect("blank capo parses");
+        assert_eq!(blank.capo, None);
+
+        let padded = serde_json::to_value(Song {
+            capo: Some("  Half step  ".into()),
+            ..Song::new("Opener")
+        })
+        .expect("serialize padded capo");
+        assert_eq!(padded["capo"], serde_json::json!("Half step"));
+
+        let empty = serde_json::to_value(Song {
+            capo: Some(String::new()),
+            ..Song::new("Opener")
+        })
+        .expect("serialize empty capo");
+        assert_eq!(empty["capo"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn validation_bounds_capo_length_after_trimming() {
+        let mut song = Song::new("Opener");
+
+        song.capo = Some(" 2 ".into());
+        assert!(song.validate().is_ok(), "padding must not count");
+
+        song.capo = Some("   ".into());
+        assert!(song.validate().is_ok(), "blank is treated as no capo");
+
+        song.capo = Some("x".repeat(MAX_CAPO_CHARS));
+        assert!(song.validate().is_ok(), "the limit itself is allowed");
+
+        song.capo = Some(format!("  {}  ", "x".repeat(MAX_CAPO_CHARS)));
+        assert!(song.validate().is_ok(), "trimmed value is at the limit");
+
+        song.capo = Some("x".repeat(MAX_CAPO_CHARS + 1));
+        let error = song.validate().expect_err("one char over the limit fails");
+        assert_eq!(error, "song capo must be at most 24 characters");
+
+        let mut setlist = Setlist::new("Gig");
+        setlist.items.push(SetlistItem::Song(Song {
+            capo: Some("y".repeat(MAX_CAPO_CHARS + 1)),
+            ..Song::new("Too long")
+        }));
+        assert!(
+            setlist.validate().is_err(),
+            "setlist validation delegates to song validation"
+        );
+    }
+
+    #[test]
+    fn oversized_legacy_capo_loads_but_fails_validation() {
+        let legacy = serde_json::json!({
+            "id": Uuid::new_v4(),
+            "title": "Old Song",
+            "capo": "x".repeat(MAX_CAPO_CHARS + 1),
+        });
+
+        let song: Song = serde_json::from_value(legacy).expect("oversized legacy capo still loads");
+        assert!(song.validate().is_err(), "next save must fail");
+    }
+
+    #[test]
     fn break_label_round_trips_and_old_json_defaults_to_none() {
         let with_label = SetlistItem::Break {
             duration_secs: 900,
@@ -1468,6 +1617,11 @@ mod tests {
                 .map(|song| song.tuning.as_deref()),
             Some(None),
             "missing tuning deserializes to None"
+        );
+        assert_eq!(
+            setlist.items[0].as_song().map(|song| song.capo.as_deref()),
+            Some(None),
+            "missing capo deserializes to None"
         );
         assert!(setlist.created_at <= Utc::now());
     }

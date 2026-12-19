@@ -45,8 +45,8 @@ import type {
 
 /**
  * Envelope version written by this build. Bump when the payload shape changes.
- * The artists array is additive and stays schema 1, like tuning, sheet options,
- * page mode, target runtime, and break seconds before it.
+ * The artists array is additive and stays schema 1, like tuning, capo, sheet
+ * options, page mode, target runtime, and break seconds before it.
  */
 export const BACKUP_SCHEMA_VERSION = 1;
 
@@ -288,6 +288,7 @@ function normalizeSong(value: unknown): Song {
     bpm: optionalInteger(value.bpm, 0xffff, "bpm"),
     key: optionalText(value.key),
     tuning: optionalText(value.tuning),
+    capo: optionalText(value.capo),
     duration_secs: optionalInteger(value.duration_secs, 0xffffffff, "duration_secs"),
     notes: optionalText(value.notes),
   };

@@ -528,6 +528,8 @@ mod tests {
         song.artist_id = Some(artist_id);
         song.bpm = Some(128);
         song.key = Some("Em".into());
+        song.tuning = Some("Drop D".into());
+        song.capo = Some("2".into());
         song.duration_secs = Some(240);
         song.notes = Some("Count in from the drums".into());
 
@@ -1116,6 +1118,7 @@ mod tests {
         let mut filed_song = Song::new("Filed Song");
         filed_song.artist_id = Some(artist.id);
         filed_song.artist = Some(artist.name.clone());
+        filed_song.capo = Some("3".into());
         storage
             .save_song(&filed_song, false)
             .await
@@ -1158,6 +1161,11 @@ mod tests {
         assert_eq!(songs.len(), 2);
         assert!(songs.iter().any(|song| song.artist_id == Some(artist.id)));
         assert!(songs.iter().any(|song| song.artist_id.is_none()));
+        assert!(
+            songs
+                .iter()
+                .any(|song| song.artist_id == Some(artist.id) && song.capo.as_deref() == Some("3"))
+        );
 
         let setlists = storage.list_setlists().await.expect("list setlists");
         assert_eq!(setlists.len(), 2);

@@ -9,11 +9,11 @@ commit as each change.
 ## Currently implemented
 
 - Tauri v2 desktop app with the `lib.rs` / `main.rs` split needed for mobile targets.
-- Corrected data models including key, free-text tuning, logo alignment enum,
-  `NaiveDate`, and created/updated timestamps, with migration-friendly serde
-  defaults and aliases.
+- Corrected data models including key, free-text tuning/capo, logo alignment
+  enum, `NaiveDate`, and created/updated timestamps, with migration-friendly
+  serde defaults and aliases.
 - JSON storage + capability scoping + the full command list in the README.
-- Song library with instant search (title, resolved artist, key, tuning),
+- Song library with instant search (title, resolved artist, key, tuning, capo),
   view-only sort by title/resolved artist/key/tuning, and a "Has tuning"
   filter that combine with the active artist scope. The library shows only the
   scope's songs (resolved identity), and the badge counts the scope — totals
@@ -21,9 +21,9 @@ commit as each change.
   inline row editing with the add form's validation and field limits (stable
   id, re-sorted and re-rendered after save, owning artist read-only in a scope
   and filed through the dropdown only in the Unfiled scope), per-row duplicate
-  under a new id, and delete with confirmation. Free-text tuning (max 24 chars)
-  is part of search, the add form, the library editor, and each setlist song's
-  editor details.
+  under a new id, and delete with confirmation. Free-text tuning and capo (max
+  24 chars each; capo trimmed/blank→none, no transposition) are part of search,
+  the add form, the library editor, and each setlist song's editor details.
 - Managed artist records (name + logo) with logo
   thumbnails, resolved song counts, an inline create/edit form for the name plus
   logo upload/remove/preview on the landing screen (no size controls — width and
@@ -37,7 +37,7 @@ commit as each change.
   require an artist record; legacy unfiled records load, list, and restore
   as-is until assigned.
 - Setlist editor: title/venue/date, break insertion (custom label, `mm:ss`
-  length, comment), up/down + drag reorder, inline BPM/key/tuning editing,
+  length, comment), up/down + drag reorder, inline BPM/key/tuning/capo editing,
   Comment fields for songs and breaks (max 140 chars) that render on the sheet,
   a `File under…` select while the setlist is unfiled, and logo upload with
   per-setlist width/alignment controls. An optional target runtime (`mm:ss`,
@@ -90,6 +90,18 @@ commit as each change.
   an ordinary dirty draft; cancel/Escape creates nothing; both buttons are
   unavailable in the Unfiled scope. The same modal shell now backs the #29
   lookup dialog. No model/storage/schema change; desktop QA pending.
+- Capo field (#28): free-text optional `Song.capo` mirroring `tuning`
+  (serde default, trimmed both directions, blank → none, save-only ≤ 24 chars,
+  no transposition logic), plus TS mirror/backup normalization (schema stays
+  1). Add form, inline library editor, setlist item editor/meta, setlist
+  library row meta, and library search include Capo; Feature 28 propagation
+  copies it both directions. Printing decision: capo prints in the existing
+  Tuning column (column appears when any song has tuning or capo; cells stack
+  `Drop D` / `Capo 2` lines via shared `setlistShowsTuningColumn()` and
+  `songTuningText()`/`songTuningLines()`, while TXT joins with ` · `), no new
+  column presets or CSS/sheet structure change beyond `.tuning-line`. Rust
+  round-trip/legacy/trim/bound and storage CRUD/resave tests added; desktop QA
+  pending.
 - Date-grouped setlist picker (#30): the native `#setlist-select` groups
   in-scope setlists by month with localized labels and chronological group
   order (`<optgroup>`): current/future months first (soonest month, dates
@@ -144,7 +156,9 @@ commit as each change.
   `thead`/`tfoot` support; single-page native print still relies on the
   engine groups (WebKitGTK does not repeat them — WebKit bug 17205).
   The `Tuning` column appears only when its toggle is on and at least one song in
-  the setlist has tuning set.
+  the setlist has tuning or capo set; its cell stacks `Drop D` / `Capo 2`
+  lines, while TXT export joins them with ` · ` via the same shared helpers,
+  with no new column preset.
 - Single-A4 cap with automatic type shrink: the sheet is locked to one page,
   the table zooms down inside it (minimum 50%) to fit, and the preview label
   mirrors the applied fit.
@@ -256,8 +270,8 @@ commit as each change.
   Enter/Escape keep unless focus was explicitly Tabbed to Update, where the
   focused button activates (Escape always keeps); the background is inert, and
   a pending dialog counts as unsaved work. Setlist→library compares only title,
-  BPM, key, tuning, duration, and comment against the pre-save item (or the
-  library song for a new setlist/item), ignores artist identity, and copies
+  BPM, key, tuning, capo, duration, and comment against the pre-save item (or
+  the library song for a new setlist/item), ignores artist identity, and copies
   only the effective fields onto a filed library song through `save_song`
   (never `allowUnfiled`); the body uses neutral "library copy is different"
   wording. Library→setlist writes every clean target through `save_setlist`
@@ -340,6 +354,6 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   Feature 27 items #19, stale README backup docs #20, a11y conformance target
   #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
-  #25 preflight, #26 text export, #27 per-song history, #29 reverse lookup,
-  #30 date-grouped picker, #31 duplicate-title warning, and #32 starter
-  templates implemented above): capo field #28.
+  #25 preflight, #26 text export, #27 per-song history, #28 capo field, #29
+  reverse lookup, #30 date-grouped picker, #31 duplicate-title warning, and
+  #32 starter templates): all implemented above.

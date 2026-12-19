@@ -99,6 +99,18 @@ export function setlistDurationSecs(setlist: Setlist): number {
   }, 0);
 }
 
+/**
+ * Display label for a free-text capo value: `2` renders `Capo 2`, while text
+ * already starting with `Capo` as a word or before a digit stays as entered.
+ */
+export function formatCapo(capo: string | null | undefined): string | null {
+  const trimmed = capo?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  return /^capo(?=\b|\d)/i.test(trimmed) ? trimmed : `Capo ${trimmed}`;
+}
+
 /** Displays `YYYY-MM-DD` without timezone drift. */
 export function formatGigDate(date: string | null): string | null {
   if (!date) {

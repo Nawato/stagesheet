@@ -34,7 +34,13 @@ import {
   setlistDurationSecs,
 } from "./format";
 import { storedLogoDataUrl } from "./logo";
-import { breakCommentText, breakLabelText, songCommentText } from "./sheet";
+import {
+  breakCommentText,
+  breakLabelText,
+  setlistShowsTuningColumn,
+  songCommentText,
+  songTuningText,
+} from "./sheet";
 import { withSheetDefaults } from "./types";
 import type { LogoConfig, Setlist } from "./types";
 
@@ -179,8 +185,8 @@ export async function exportSetlistText(request: TextExportRequest): Promise<Exp
 /**
  * Plain-text setlist for sharing: sheet header, numbered songs, breaks, and
  * the sheet footer as text. Fields follow the sheet's column visibility
- * (Tuning only when toggled on and at least one song has it); absent fields
- * are omitted, never dashed. Song comments sit on their own indented line;
+ * (Tuning/capo only when toggled on and at least one song has either); absent
+ * fields are omitted, never dashed. Song comments sit on their own indented line;
  * the break label (default `Break`) and comment follow `show_comment`, as on
  * the sheet, with the comment trailing the break line. No artist names,
  * matching the sheet rule. Newlines inside any field collapse to one space.
@@ -188,9 +194,7 @@ export async function exportSetlistText(request: TextExportRequest): Promise<Exp
 export function buildSetlistText(setlist: Setlist): string {
   const title = oneLine(setlist.title) || "Untitled setlist";
   const options = withSheetDefaults(setlist.sheet_options);
-  const hasTuning =
-    options.show_tuning &&
-    setlist.items.some((item) => "Song" in item && Boolean(item.Song.tuning?.trim()));
+  const hasTuning = setlistShowsTuningColumn(setlist.items, options.show_tuning);
 
   const lines: string[] = [title];
   const meta = [oneLine(setlist.venue), oneLine(formatGigDate(setlist.date))]
@@ -210,7 +214,7 @@ export function buildSetlistText(setlist: Setlist): string {
         const fields: string[] = [];
         const key = oneLine(song.key);
         if (options.show_key && key) fields.push(key);
-        const tuning = oneLine(song.tuning);
+        const tuning = oneLine(songTuningText(song));
         if (hasTuning && tuning) fields.push(tuning);
         if (options.show_tempo && song.bpm) fields.push(`${song.bpm} BPM`);
         if (options.show_duration && song.duration_secs != null) {

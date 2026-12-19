@@ -103,8 +103,12 @@ StageSheet is artist-first:
   months first, then Undated, then past months) while keeping keyboard
   switching and the dirty guard unchanged.
 - The library shows only the active artist's songs and combines scope with
-  instant search (title, resolved artist, key, tuning), sort, and a "Has
-  tuning" filter — all view-only. Rows offer Add, Duplicate, inline **Edit**
+  instant search (title, resolved artist, key, tuning, capo), sort, and a "Has
+  tuning" filter — all view-only. Songs carry a free-text **Capo** field
+  (trimmed, max 24 chars, no transposition logic) in the add form, inline
+  editor, and setlist item editor; it prints in the sheet's Tuning column
+  (`Drop D · Capo 2`) and rides the Feature 28 copy-editing offer. Rows offer
+  Add, Duplicate, inline **Edit**
   (stable id, same validation), and Delete with confirmation. **Paste
   titles** bulk-adds a pasted title list (one per line) after a
   new/already-here preview, in the active artist scope only. Rows also show

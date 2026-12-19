@@ -1597,11 +1597,12 @@ spec, not guidance.
 - Field-level setlist copy: after the explicit save, each unique changed
   `Song.id` compares the saved item against the pre-save cached item (or the
   library song for a new setlist/item). Only `title`, `bpm`, `key`, `tuning`,
-  `duration_secs`, and `notes` count; artist text/`artist_id` are ignored, so an
-  artist-only change never offers. One modal per changed song runs sequentially;
-  accept copies only the effective changed fields onto the filed library song
-  and keeps the library's `artist` snapshot and `artist_id`. The body is neutral
-  (the library copy is different) rather than claiming the library is old.
+  `capo` (added by issue #28), `duration_secs`, and `notes` count; artist
+  text/`artist_id` are ignored, so an artist-only change never offers. One
+  modal per changed song runs sequentially; accept copies only the effective
+  changed fields onto the filed library song and keeps the library's `artist`
+  snapshot and `artist_id`. The body is neutral (the library copy is
+  different) rather than claiming the library is old.
 - Matching/scope: `Song.id` equality only, resolved through
   `resolveArtistForSong()`/`songInScope()` for the active artist. Unfiled and
   other artists never offer; setlist→library also requires the library song to
@@ -1640,7 +1641,7 @@ spec, not guidance.
   multi-target naming, guard matrix, backup round trip) is pending because this
   environment has no desktop session.
 
-Reviewed 2026-11-19: UX/UI designer, frontend developer, software architect, end-user (Rust/Tauri trimmed — frontend/docs-only diff). Applied: explicit-Save trigger; field-level six-field copy; filed-library-only matching; neutral setlist→library body; safe retry text; `propagationBusy` accepted-write lock with stale-target re-checks and gated focus; dialog/inert/focus hardening; docs and QA-pending status. Waived/deferred: desktop manual QA (no desktop session), per-setlist picker/apply-to-all, and cross-artist propagation.
+Reviewed 2026-11-19: UX/UI designer, frontend developer, software architect, end-user (Rust/Tauri trimmed — frontend/docs-only diff). Applied: explicit-Save trigger; field-level copy across the song-data fields (seven including capo from issue #28); filed-library-only matching; neutral setlist→library body; safe retry text; `propagationBusy` accepted-write lock with stale-target re-checks and gated focus; dialog/inert/focus hardening; docs and QA-pending status. Waived/deferred: desktop manual QA (no desktop session), per-setlist picker/apply-to-all, and cross-artist propagation.
 
 ### Data model
 
@@ -1707,8 +1708,8 @@ serde, storage, IPC, envelope, or schema change.
   - Body: `You changed “<title>” in “<Setlist title>”. The library copy is
     different. Updating replaces its <field list> with this setlist's copy and
     changes every future setlist that adds this song.` The field list names
-    only the changed data fields (title, BPM, key, tuning, duration, comment);
-    artist text/`artist_id` never count.
+    only the changed data fields (title, BPM, key, tuning, capo, duration,
+    comment); artist text/`artist_id` never count.
   - Buttons: `[Keep library unchanged]` (default) / `[Update library]`
   - Accept: `Updated library “<title>”. Future setlists will use the new
     version.`
@@ -2451,6 +2452,50 @@ one-click New/Empty path from the separate Templates dialog, applied
 copy/ARIA/docs fixes, re-reviews approved. Deferred minor: the header action
 row can wrap cosmetically around 1241–1270px when both selects hit their
 width cap with the Unfiled hint visible.
+
+## Capo field on songs (issue #28) — Done
+
+Data model: `Song.capo: Option<String>` mirrors `Song.tuning` exactly —
+free-text optional, `#[serde(default)]`, trimmed in both directions with
+blank → `None`, save-only bound `≤ 24` chars (`MAX_CAPO_CHARS`, message
+`song capo must be at most 24 characters`), no key-transposition theory or
+computed sounding key. Additive schema 1: old files/backups load as `None`
+(TS `normalizeSong` maps missing/blank → `null`); Rust/TS mirrors and the
+backup normalizer updated together. The add form, inline library editor,
+setlist item editor/details meta, library row meta, and library search include
+Capo (label `Capo`, placeholder `2`, maxlength 24); display uses `formatCapo()`
+(`2` → `Capo 2`, already-prefixed text kept). Feature 28 propagation compares
+and copies `capo` in both directions.
+
+Printing decision: **capo prints**, because it is gig instruction rather than
+library-only metadata. It rides the existing single `sheet.ts` path in the
+existing **Tuning** column — no new column or preset change. The column
+appears under its toggle when any song has tuning or capo
+(`setlistShowsTuningColumn()` shared with TXT export); cells stack tuning and
+capo as deliberate block lines (`Drop D` then `Capo 2`, or `Capo 2` alone)
+instead of wrapping around a separator. `songTuningText()` joins them with
+` · ` for `buildSetlistText()` so preview, print, PDF/PNG, and TXT agree.
+
+### Shipped notes
+
+Rust tests cover capo JSON round-trip, legacy missing-field load, trim/blank
+normalization, save-only 24-char bound (including setlist item delegation and
+error text), oversized legacy load-then-fail, and storage CRUD/resave round
+trips (the backup envelope itself is frontend-only and covered by manual QA,
+including TS `normalizeSong`). Manual desktop QA is pending (no desktop
+session): capo-only/tuning+capo stacked cells in preview/print/PDF/PNG/TXT,
+Toggle off hiding capo, library search (`capo 2` and `2`), Feature 28 offers,
+and backup/restore.
+
+Reviewed 2026-12-19: UX/UI designer, frontend developer, Rust/Tauri backend
+developer, software architect, end-user; fixed stacked Tuning cells, formatted
+capo search, unified editor grouping, `formatCapo` regex, shared visibility
+predicate, exact capo test message, rustfmt, dead CSS cleanup, and docs;
+re-reviews approved (UX, frontend). Waived/deferred minors: “Has tuning” and
+Sort by Tuning stay tuning-only because issue #28 scoped search/forms/editor
+and the label names tuning; legacy songs with `Capo 2` in Tuning plus the new
+field show two Capo lines (no silent migration; display-time suppression out
+of scope); typed free-text spacing such as `Capo2` is preserved.
 
 ## Roadmap backlog (prioritized)
 

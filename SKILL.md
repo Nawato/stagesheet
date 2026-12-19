@@ -58,6 +58,7 @@ pub struct Song {
     pub bpm: Option<u16>,
     pub key: Option<String>,       // e.g. "Em"
     pub tuning: Option<String>,    // e.g. "Drop D"; trimmed, ≤ 24 chars
+    pub capo: Option<String>,      // e.g. "2"; trimmed, ≤ 24 chars; prints in Tuning column
     pub duration_secs: Option<u32>,
     pub notes: Option<String>,     // "Comment" in the UI; ≤ 140 chars
 }
@@ -218,7 +219,7 @@ Serde notes:
     `songInScope()`) and a filed library song (`findArtistById` resolves its
     `artist_id`) — Unfiled, other-artist, legacy-text, unfiled, and dangling
     records never offer.
-  - Setlist→library compares only `title`, `bpm`, `key`, `tuning`,
+  - Setlist→library compares only `title`, `bpm`, `key`, `tuning`, `capo`,
     `duration_secs`, and `notes` against the pre-save item (or the library
     song for a new setlist/item), ignores artist text/`artist_id`, and
     copies only effective changed fields onto the filed library song while
@@ -313,16 +314,19 @@ Serde notes:
   Rust `setlist_duration` total; the editor summary (and therefore the
   under/over comparison) mirrors the same sum in TS (`setlistDurationSecs`,
   breaks included).
-- `Song.tuning` and `Break.label` are trimmed in both directions;
+- `Song.tuning`, `Song.capo`, and `Break.label` are trimmed in both directions;
   whitespace-only values serialize as `null` and deserialize as `None`, so
-  pre-feature files stay equal to new ones. Comments (`Song.notes`,
+  pre-feature files stay equal to new ones. `Song.capo` is free-text like
+  tuning (no key transposition or computed sounding key; display adds a
+  `Capo ` prefix via `formatCapo()` unless the text already starts with `Capo`
+  as a word or before a digit). Comments (`Song.notes`,
   `Break.note`) are labeled "Comment" in the UI, trimmed there and counted after
   trim, but not rewritten by serde; both are bounded at 140 chars on save.
 - Validation runs **on save only** (`Setlist::validate`), never during
   deserialization — old files load, their next save fails with a clear
   message, no silent truncation (lengths counted after trim):
-  `Song::validate()` — title non-empty, `tuning` ≤ 24 chars, `notes`
-  (song "Comment") ≤ 140; `Artist::validate()` — name non-empty after trim
+  `Song::validate()` — title non-empty, `tuning` ≤ 24 chars, `capo` ≤ 24 chars,
+  `notes` (song "Comment") ≤ 140; `Artist::validate()` — name non-empty after trim
   plus the shared `LogoConfig` rules; `Setlist::validate()` — title
   non-empty, logo width 10..=80 mm + plain file name, `target_runtime_secs`
   in `1..=36000` when set, every item validated;
@@ -401,7 +405,11 @@ model fields are snake_case.
 - Columns are built from `Setlist.sheet_options`: `#` and `Song` always exist;
   `Key`, `Tuning`, `BPM`, and `Duration` each render only while their toggle is on.
   `Tuning` additionally requires at least one song in the setlist to have tuning
-  set. The editor labels the tempo toggle **"Tempo (BPM)"**; the sheet keeps the
+  or capo set (`setlistShowsTuningColumn()`, shared with TXT export); its cells
+  stack tuning and capo as block lines (`.tuning-line`: `Drop D`, then `Capo 2`,
+  or `Capo 2` alone — no separate capo column or preset), while
+  `songTuningText()` joins them with ` · ` for TXT export.
+  The editor labels the tempo toggle **"Tempo (BPM)"**; the sheet keeps the
   compact `BPM` heading.
 - The table carries a width preset named for its visible column combination,
   never the count: `.cols-2` (index/song, 8/92);
@@ -599,8 +607,9 @@ model fields are snake_case.
   exporter.
 - TXT export (`buildSetlistText` in `exporter.ts`): plain-text running order
   from a draft snapshot (no forced save, no preflight), mirroring sheet
-  visibility (column toggles, Tuning rule, break label/comment gating,
-  footer) via the sheet text helpers; no per-song artist. Markdown deferred.
+  visibility (column toggles, Tuning/capo rule, break label/comment gating,
+  footer) via the sheet text helpers (`songTuningText`); no per-song artist.
+  Markdown deferred.
 - Saving uses `dialog.save()` + `fs.writeFile` (the dialog extends the fs scope
   to the selected file) and optionally `opener.openPath()` for the "Open after
   export" checkbox. There is no silent-print API; direct print stays one-click
@@ -684,7 +693,7 @@ model fields are snake_case.
 - `cargo test` in `src-tauri`: model/serde round-trips (legacy first-draft
   migration, `duration_mins` × 60 conversion-on-save with oversized legacy
   values loading then failing save), save-only validation bounds (break
-  `0..=36000` pass / `36001` fail, tuning ≤ 24 chars, comments ≤ 140 after
+  `0..=36000` pass / `36001` fail, tuning/capo ≤ 24 chars, comments ≤ 140 after
   trim, song/setlist title trims, logo plain-name/traversal rejection),
   mandatory artist on save + the `allow_unfiled` acceptance path (other
   rules still enforced, item snapshots exempt, legacy unfiled loads,

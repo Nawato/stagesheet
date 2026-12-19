@@ -9,13 +9,14 @@
 import { el } from "./dom";
 import {
   formatBreakDuration,
+  formatCapo,
   formatDuration,
   formatGigDate,
   formatRuntime,
   setlistDurationSecs,
 } from "./format";
 import { withSheetDefaults } from "./types";
-import type { LogoAlignment, Setlist, Song } from "./types";
+import type { LogoAlignment, Setlist, SetlistItem, Song } from "./types";
 
 export interface SheetRenderOptions {
   logoUrl: string | null;
@@ -59,12 +60,10 @@ export function renderSetlistSheet(
   const songCount = setlist.items.filter((item) => "Song" in item).length;
   const sheetOptions = withSheetDefaults(setlist.sheet_options);
 
-  // The tuning column only exists when the toggle is on *and* at least one
-  // song needs it, so a setlist without retunes keeps the narrower layout.
+  // The tuning/capo column only exists when the toggle is on *and* at least
+  // one song needs it, so a setlist without retunes keeps the narrower layout.
   const visibility: SheetVisibility = {
-    hasTuning:
-      sheetOptions.show_tuning &&
-      setlist.items.some((item) => "Song" in item && Boolean(item.Song.tuning?.trim())),
+    hasTuning: setlistShowsTuningColumn(setlist.items, sheetOptions.show_tuning),
     showKey: sheetOptions.show_key,
     showTempo: sheetOptions.show_tempo,
     showDuration: sheetOptions.show_duration,
@@ -239,7 +238,17 @@ function buildSongRow(
     row.append(cell("col-key tabular", song.key?.trim() || "—"));
   }
   if (visibility.hasTuning) {
-    row.append(cell("col-tuning tabular", song.tuning?.trim() || "—"));
+    const tuningCell = el("td", "col-tuning tabular");
+    const lines = songTuningLines(song);
+    if (lines.length === 0) {
+      tuningCell.textContent = "—";
+    } else {
+      lines.forEach((line, index) => {
+        if (index > 0) tuningCell.append(" ");
+        tuningCell.append(el("span", "tuning-line", line));
+      });
+    }
+    row.append(tuningCell);
   }
   if (visibility.showTempo) {
     row.append(cell("col-bpm tabular", song.bpm ? String(song.bpm) : "—"));
@@ -278,6 +287,39 @@ function buildBreakRow(
 
   row.append(cellNode);
   return row;
+}
+
+/** True when the Tuning column should render for these items and toggle. */
+export function setlistShowsTuningColumn(
+  items: readonly SetlistItem[],
+  showTuning: boolean,
+): boolean {
+  return (
+    showTuning &&
+    items.some(
+      (item) =>
+        "Song" in item &&
+        Boolean(item.Song.tuning?.trim() || item.Song.capo?.trim()),
+    )
+  );
+}
+
+/** Tuning/capo lines stacked inside the Tuning column; empty when neither is set. */
+function songTuningLines(song: Pick<Song, "tuning" | "capo">): string[] {
+  const tuning = song.tuning?.trim();
+  const capo = formatCapo(song.capo);
+  return [tuning, capo].filter((line): line is string => Boolean(line));
+}
+
+/**
+ * Single-line tuning/capo text for TXT export: joined with ` · `, or `null`
+ * when neither is present.
+ */
+export function songTuningText(
+  song: Pick<Song, "tuning" | "capo">,
+): string | null {
+  const lines = songTuningLines(song);
+  return lines.length > 0 ? lines.join(" · ") : null;
 }
 
 /** Song comment, or `null` when empty or the Comment toggle is off. */

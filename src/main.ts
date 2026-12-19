@@ -13,6 +13,7 @@ import { byId, el } from "./dom";
 import {
   durationInputValue,
   formatBreakDuration,
+  formatCapo,
   formatDuration,
   formatGigDate,
   formatRuntime,
@@ -193,6 +194,7 @@ type LibrarySongDraftField =
   | "title"
   | "key"
   | "tuning"
+  | "capo"
   | "bpm"
   | "duration"
   | "notes";
@@ -208,6 +210,7 @@ interface LibrarySongDraft {
   keepLegacyArtist: boolean;
   key: string;
   tuning: string;
+  capo: string;
   bpm: string;
   duration: string;
   notes: string;
@@ -312,6 +315,7 @@ const newSongTitleHint = byId<HTMLParagraphElement>("new-song-title-hint");
 const newSongArtist = byId<HTMLSelectElement>("new-song-artist");
 const newSongKey = byId<HTMLInputElement>("new-song-key");
 const newSongTuning = byId<HTMLInputElement>("new-song-tuning");
+const newSongCapo = byId<HTMLInputElement>("new-song-capo");
 const newSongBpm = byId<HTMLInputElement>("new-song-bpm");
 const newSongDuration = byId<HTMLInputElement>("new-song-duration");
 const newSongNotes = byId<HTMLInputElement>("new-song-notes");
@@ -2260,6 +2264,7 @@ type SongDataField =
   | "bpm"
   | "key"
   | "tuning"
+  | "capo"
   | "duration_secs"
   | "notes";
 
@@ -2268,6 +2273,7 @@ const SONG_DATA_FIELDS: readonly SongDataField[] = [
   "bpm",
   "key",
   "tuning",
+  "capo",
   "duration_secs",
   "notes",
 ];
@@ -2277,6 +2283,7 @@ const SONG_DATA_FIELD_LABELS: Record<SongDataField, string> = {
   bpm: "BPM",
   key: "key",
   tuning: "tuning",
+  capo: "capo",
   duration_secs: "duration",
   notes: "comment",
 };
@@ -2296,6 +2303,8 @@ function songFieldDiffers(left: Song, right: Song, field: SongDataField): boolea
       return (left.key ?? "") !== (right.key ?? "");
     case "tuning":
       return (left.tuning ?? "") !== (right.tuning ?? "");
+    case "capo":
+      return (left.capo ?? "") !== (right.capo ?? "");
     case "duration_secs":
       return left.duration_secs !== right.duration_secs;
     case "notes":
@@ -2653,6 +2662,9 @@ function applySongDataFields(target: Song, source: Song, fields: SongDataField[]
         break;
       case "tuning":
         updated.tuning = source.tuning;
+        break;
+      case "capo":
+        updated.capo = source.capo;
         break;
       case "duration_secs":
         updated.duration_secs = source.duration_secs;
@@ -3462,7 +3474,13 @@ function renderLibrary(): void {
   const matching = scoped
     .filter((song) => {
       if (!query) return true;
-      return [song.title, resolveArtistName(song, artists), song.key, song.tuning]
+      return [
+        song.title,
+        resolveArtistName(song, artists),
+        song.key,
+        song.tuning,
+        formatCapo(song.capo),
+      ]
         .filter((value): value is string => Boolean(value))
         .some((value) => value.toLocaleLowerCase().includes(query));
     })
@@ -3896,6 +3914,7 @@ function buildLibraryRow(song: Song, history: SongSetlistHistory | undefined): H
     artistName && artistName.toLocaleLowerCase() !== scopeName ? artistName : null,
     song.key?.trim(),
     song.tuning?.trim(),
+    formatCapo(song.capo),
     song.bpm ? `${song.bpm} BPM` : null,
     song.duration_secs != null ? formatDuration(song.duration_secs) : null,
   ].filter((part): part is string => Boolean(part));
@@ -4084,6 +4103,7 @@ function buildSongItem(song: Song, index: number, songNumber: number): HTMLLIEle
       repeatsSetlist ? null : itemArtist || null,
       song.key?.trim(),
       song.tuning?.trim(),
+      formatCapo(song.capo),
       song.bpm ? `${song.bpm} BPM` : null,
       song.duration_secs != null ? formatDuration(song.duration_secs) : null,
     ].filter((part): part is string => Boolean(part));
@@ -4115,6 +4135,7 @@ function buildSongItem(song: Song, index: number, songNumber: number): HTMLLIEle
   });
 
   const keyField = textField("Key", song.key ?? "", "Em");
+  keyField.element.classList.add("item-wide");
   keyField.input.addEventListener("input", () => {
     if (captureGuard()) return;
     song.key = trimmedOrNull(keyField.input.value);
@@ -4128,6 +4149,17 @@ function buildSongItem(song: Song, index: number, songNumber: number): HTMLLIEle
   tuningField.input.addEventListener("input", () => {
     if (captureGuard()) return;
     song.tuning = trimmedOrNull(tuningField.input.value);
+    refreshMeta();
+    markDirty();
+    renderSheet();
+  });
+
+  const capoField = textField("Capo", song.capo ?? "", "2");
+  capoField.input.maxLength = 24;
+  capoField.input.autocomplete = "off";
+  capoField.input.addEventListener("input", () => {
+    if (captureGuard()) return;
+    song.capo = trimmedOrNull(capoField.input.value);
     refreshMeta();
     markDirty();
     renderSheet();
@@ -4165,7 +4197,8 @@ function buildSongItem(song: Song, index: number, songNumber: number): HTMLLIEle
     renderSheet();
   });
 
-  const notesField = textField("Comment", song.notes ?? "", "Count-in, capo, cue…");
+  const notesField = textField("Comment", song.notes ?? "", "Count-in, cue…");
+  notesField.element.classList.add("item-wide");
   notesField.input.maxLength = MAX_COMMENT_CHARS;
   notesField.input.addEventListener("input", () => {
     if (captureGuard()) return;
@@ -4179,6 +4212,7 @@ function buildSongItem(song: Song, index: number, songNumber: number): HTMLLIEle
     artistField.element,
     keyField.element,
     tuningField.element,
+    capoField.element,
     bpmField.element,
     durationField.element,
     notesField.element,
@@ -4947,6 +4981,7 @@ async function handleSongSubmit(event: SubmitEvent): Promise<void> {
     bpm,
     key: trimmedOrNull(newSongKey.value),
     tuning: trimmedOrNull(newSongTuning.value),
+    capo: trimmedOrNull(newSongCapo.value),
     duration_secs: duration,
     notes: trimmedOrNull(newSongNotes.value),
   };
@@ -5262,6 +5297,7 @@ async function confirmPasteTitles(): Promise<void> {
         bpm: null,
         key: null,
         tuning: null,
+        capo: null,
         duration_secs: null,
         notes: null,
       };
@@ -5397,6 +5433,7 @@ function draftFromSong(song: Song): LibrarySongDraft {
     keepLegacyArtist: !record && Boolean(legacyArtist),
     key: song.key ?? "",
     tuning: song.tuning ?? "",
+    capo: song.capo ?? "",
     bpm: song.bpm === null ? "" : String(song.bpm),
     duration: durationInputValue(song.duration_secs),
     notes: song.notes ?? "",
@@ -5758,6 +5795,7 @@ function buildLibraryEditor(
   }
 
   const keyField = textField("Key", draft.key, "Em");
+  keyField.element.classList.add("song-editor-wide");
   keyField.input.maxLength = 12;
   keyField.input.autocomplete = "off";
 
@@ -5765,13 +5803,17 @@ function buildLibraryEditor(
   tuningField.input.maxLength = 24;
   tuningField.input.autocomplete = "off";
 
+  const capoField = textField("Capo", draft.capo, "2");
+  capoField.input.maxLength = 24;
+  capoField.input.autocomplete = "off";
+
   const bpmField = numberField("BPM", null, 1, 400);
   bpmField.input.value = draft.bpm;
 
   const durationField = textField("Duration", draft.duration, "4:30");
   durationField.input.inputMode = "numeric";
 
-  const notesField = textField("Comment", draft.notes, "Count-in, capo, cue…");
+  const notesField = textField("Comment", draft.notes, "Count-in, cue…");
   notesField.element.classList.add("song-editor-wide");
   notesField.input.maxLength = MAX_COMMENT_CHARS;
   notesField.input.autocomplete = "off";
@@ -5782,6 +5824,7 @@ function buildLibraryEditor(
     artistElement,
     keyField.element,
     tuningField.element,
+    capoField.element,
     bpmField.element,
     durationField.element,
     notesField.element,
@@ -5791,6 +5834,7 @@ function buildLibraryEditor(
     title: titleField.input,
     key: keyField.input,
     tuning: tuningField.input,
+    capo: capoField.input,
     bpm: bpmField.input,
     duration: durationField.input,
     notes: notesField.input,
@@ -5847,6 +5891,7 @@ function buildLibraryEditor(
   updateDraft("title", titleField.input);
   updateDraft("key", keyField.input);
   updateDraft("tuning", tuningField.input);
+  updateDraft("capo", capoField.input);
   updateDraft("bpm", bpmField.input);
   updateDraft("duration", durationField.input);
   updateDraft("notes", notesField.input);
@@ -5953,6 +5998,7 @@ function buildLibraryEditor(
       bpm,
       key: trimmedOrNull(state.draft.key),
       tuning: trimmedOrNull(state.draft.tuning),
+      capo: trimmedOrNull(state.draft.capo),
       duration_secs: duration,
       notes: trimmedOrNull(state.draft.notes),
     };
