@@ -9,11 +9,16 @@ import {
   resolveSetlistLogo,
 } from "./artists";
 import {
+  backupFileName,
+  collectBackupLogos,
+  createBackupEnvelope,
   decodeBackupLogo,
   exportBackup,
   readBackupFile,
   referencedLogoFileNames,
+  writePreparedBackup,
 } from "./backup";
+import type { BackupEnvelope } from "./backup";
 import { byId, el } from "./dom";
 import {
   durationInputValue,
@@ -146,6 +151,22 @@ let libraryWritesInFlight = 0;
 /** True while a backup/restore owns the library snapshot. */
 let backingUp = false;
 let restoring = false;
+/**
+ * Pre-restore safety snapshot (#53 slice 3): the persisted state captured
+ * before the last restore's first write, held in memory for **Undo restore**.
+ * Session-only, replaced by the next restore, consumed on use; deliberately
+ * not cleared by scope entry/switch and never counted as unsaved work.
+ */
+interface RestoreSnapshot {
+  envelope: BackupEnvelope;
+  /** Current-state logos omitted during capture, with reasons. */
+  skippedLogos: string[];
+  /** Path when the user saved a file copy; null keeps it session-only. */
+  savedPath: string | null;
+  /** Save failure message, when the file offer failed (restore still ran). */
+  saveFailed: string | null;
+}
+let restoreSnapshot: RestoreSnapshot | null = null;
 /** Logo files to delete only after a setlist save succeeds. */
 const pendingLogoRemovals = new Set<string>();
 /** Frames currently rendered in multiple-page mode (the exact page count). */
@@ -300,6 +321,7 @@ let pendingLibraryEditorFocus: LibraryEditorFocusTarget | null = null;
 
 const statusEl = byId<HTMLParagraphElement>("status");
 const statusAlertEl = byId<HTMLParagraphElement>("status-alert");
+const undoRestoreButton = byId<HTMLButtonElement>("undo-restore");
 
 const setlistArtistFilterSelect = byId<HTMLSelectElement>("setlist-artist-filter");
 const setlistSelect = byId<HTMLSelectElement>("setlist-select");
@@ -478,6 +500,9 @@ function bindEvents(): void {
   });
   deleteSetlistButton.addEventListener("click", () => {
     void deleteCurrent();
+  });
+  undoRestoreButton.addEventListener("click", () => {
+    void undoRestore();
   });
   duplicateSetlistButton.addEventListener("click", () => {
     void duplicateCurrent();
@@ -2346,6 +2371,255 @@ async function backUpLibrary(): Promise<void> {
   }
 }
 
+function syncUndoRestoreButton(): void {
+  undoRestoreButton.hidden = !restoreSnapshot;
+}
+
+/**
+ * Captures the persisted caches as a schema-2 envelope before the first
+ * restore write (#53 slice 3), offering a dialog-scoped file copy that is
+ * encouraged but never required: cancel/failure keeps the in-memory
+ * snapshot and never blocks the restore. Returns null only if capture itself
+ * fails unexpectedly; the caller then proceeds without an Undo restore offer.
+ */
+async function captureRestoreSnapshot(): Promise<RestoreSnapshot | null> {
+  try {
+    const records = {
+      artists: artists.map((artist) => ({ ...artist, logo: { ...artist.logo } })),
+      songs: songs.map((song) => ({ ...song })),
+      setlists: setlists.map(cloneSetlist),
+    };
+    const now = new Date();
+    const { logos, skipped } = await collectBackupLogos(records);
+    const envelope = createBackupEnvelope(records, logos, now);
+    let savedPath: string | null = null;
+    let saveFailed: string | null = null;
+    try {
+      const written = await writePreparedBackup(
+        envelope,
+        backupFileName(now, true),
+        "Save pre-restore snapshot",
+      );
+      if (written.status === "saved") savedPath = written.path;
+    } catch (error) {
+      saveFailed = describeError(error);
+    }
+    const snapshot: RestoreSnapshot = {
+      envelope,
+      skippedLogos: skipped,
+      savedPath,
+      saveFailed,
+    };
+    restoreSnapshot = snapshot;
+    syncUndoRestoreButton();
+    return snapshot;
+  } catch {
+    restoreSnapshot = null;
+    syncUndoRestoreButton();
+    return null;
+  }
+}
+
+function restoreSnapshotNote(snapshot: RestoreSnapshot): string {
+  const where = snapshot.savedPath
+    ? `saved to ${baseName(snapshot.savedPath)}`
+    : snapshot.saveFailed
+      ? `could not be saved (${snapshot.saveFailed}) and is kept for this session only`
+      : "kept for this session only";
+  const skipped =
+    snapshot.skippedLogos.length > 0
+      ? ` ${countLabel(snapshot.skippedLogos.length, "pre-restore snapshot logo image")} skipped: ${summarizeRecords(snapshot.skippedLogos)}.`
+      : "";
+  const fileNote = snapshot.savedPath
+    ? " The saved file can be restored any time through Restore."
+    : "";
+  return (
+    ` Pre-restore snapshot ${where}.${skipped}${fileNote}` +
+    " Undo restore re-saves those IDs only — records created after the snapshot under new IDs are not deleted."
+  );
+}
+
+interface BackupApplyResult {
+  importedArtists: number;
+  importedSongs: number;
+  importedSetlists: number;
+  failures: string[];
+  logoFailures: string[];
+}
+
+/**
+ * Shared restore write phase: imports referenced embedded logos first
+ * (references rewritten to returned stored names), then saves artists →
+ * songs → setlists with per-record reporting, reloads the caches, and —
+ * after adoption — clears the Delete undo stack (slice 1 expiry).
+ * The caller holds the `restoring` lock and reports the outcome.
+ */
+async function applyBackupEnvelope(
+  envelope: BackupEnvelope,
+  result: BackupApplyResult,
+): Promise<void> {
+  const embeddedLogos = referencedLogoFileNames(envelope).filter((name) =>
+    Object.prototype.hasOwnProperty.call(envelope.logos, name),
+  );
+  // Parse already dropped invalid/oversized entries; a failed import (e.g.
+  // corrupt image bytes) keeps the original file name, which may still
+  // exist on this device.
+  const renamedLogos = new Map<string, string>();
+  for (const fileName of embeddedLogos) {
+    try {
+      const storedName = await api.importLogo(decodeBackupLogo(envelope.logos[fileName]), fileName);
+      if (storedName !== fileName) renamedLogos.set(fileName, storedName);
+    } catch (error) {
+      result.logoFailures.push(`logo “${fileName}” (${describeError(error)})`);
+    }
+  }
+  if (renamedLogos.size > 0) {
+    for (const artist of envelope.artists) {
+      const storedName = artist.logo.file_name
+        ? renamedLogos.get(artist.logo.file_name)
+        : undefined;
+      if (storedName) artist.logo.file_name = storedName;
+    }
+    for (const setlist of envelope.setlists) {
+      const storedName = setlist.logo.file_name
+        ? renamedLogos.get(setlist.logo.file_name)
+        : undefined;
+      if (storedName) setlist.logo.file_name = storedName;
+    }
+  }
+
+  for (const [index, artist] of envelope.artists.entries()) {
+    try {
+      await api.saveArtist(artist);
+      result.importedArtists += 1;
+    } catch (error) {
+      result.failures.push(`artist ${index + 1} “${artist.name}” (${describeError(error)})`);
+    }
+  }
+
+  for (const [index, song] of envelope.songs.entries()) {
+    try {
+      // Restore re-saves stored records as-is; unfiled ones pass through the
+      // allowance so the envelope round-trips without a bulk import command.
+      await api.saveSong(song, true);
+      result.importedSongs += 1;
+    } catch (error) {
+      result.failures.push(`song ${index + 1} “${song.title}” (${describeError(error)})`);
+    }
+  }
+
+  for (const [index, setlist] of envelope.setlists.entries()) {
+    try {
+      await api.saveSetlist(setlist, true);
+      result.importedSetlists += 1;
+    } catch (error) {
+      result.failures.push(`setlist ${index + 1} “${setlist.title}” (${describeError(error)})`);
+    }
+  }
+
+  const currentId = current?.id ?? null;
+  const [loadedSongs, loadedArtists, loadedSetlists] = await Promise.all([
+    api.listSongs(),
+    api.listArtists(),
+    api.listSetlists(),
+  ]);
+  pendingLogoRemovals.clear();
+  clearLogoPreview();
+  adoptLoadedState(loadedSongs, loadedArtists, loadedSetlists, currentId);
+  // Adopted caches make every Delete-undo snapshot stale: expire the stack
+  // only now, so its deferred logo removals are reference-checked against
+  // the restored state.
+  clearSessionUndo();
+  renderAll();
+  if (backendAvailable) {
+    await loadLogoForCurrent();
+  }
+  fitPreview();
+}
+
+/** Re-restores the held pre-restore snapshot through the normal write phase. */
+async function undoRestore(): Promise<void> {
+  const snapshot = restoreSnapshot;
+  if (!snapshot || restoring || backingUp || enteringScope) return;
+  if (exporting) {
+    setStatus("Export in progress — wait for it to finish before restoring.", "info");
+    return;
+  }
+  if (!ensureBackend()) return;
+
+  const libraryBlock = libraryDraftGuard("restoring");
+  if (libraryBlock) {
+    setStatus(libraryBlock, "error");
+    return;
+  }
+  if (dirty && !(await confirmDiscard())) {
+    setStatus("Undo restore canceled.");
+    return;
+  }
+  const lateLibraryBlock = libraryDraftGuard("restoring");
+  if (lateLibraryBlock) {
+    setStatus(lateLibraryBlock, "error");
+    return;
+  }
+  if (restoreSnapshot !== snapshot) return;
+
+  const result: BackupApplyResult = {
+    importedArtists: 0,
+    importedSongs: 0,
+    importedSetlists: 0,
+    failures: [],
+    logoFailures: [],
+  };
+  try {
+    restoring = true;
+    syncAddSongControls();
+    renderLanding();
+    renderLibrary();
+
+    await applyBackupEnvelope(snapshot.envelope, result);
+
+    // Using the snapshot consumes it (no redo); a file copy stays restorable
+    // through the normal Restore flow at any time.
+    if (restoreSnapshot === snapshot) {
+      restoreSnapshot = null;
+      syncUndoRestoreButton();
+    }
+    const summary =
+      `Undid restore: re-restored ${countLabel(result.importedArtists, "artist")}, ` +
+      `${countLabel(result.importedSongs, "song")} and ${countLabel(result.importedSetlists, "setlist")} ` +
+      "from the pre-restore snapshot. Records created after the snapshot under new IDs were not deleted.";
+    const problems = [
+      result.failures.length > 0
+        ? `${countLabel(result.failures.length, "record")} rejected: ${summarizeRecords(result.failures)}`
+        : null,
+      result.logoFailures.length > 0
+        ? `${countLabel(result.logoFailures.length, "logo image")} skipped: ${summarizeRecords(result.logoFailures)}`
+        : null,
+    ].filter((part): part is string => Boolean(part));
+    const snapshotNote = snapshot
+      ? restoreSnapshotNote(snapshot)
+      : " Pre-restore snapshot unavailable — Undo restore is not available for this restore.";
+    if (problems.length === 0) {
+      setStatus(`${summary}${snapshotNote}`, "success", 10000);
+    } else {
+      setStatus(`${summary}${snapshotNote} ${problems.join(" ")}`, "error");
+    }
+  } catch (error) {
+    const kept =
+      restoreSnapshot === snapshot ? " Pre-restore snapshot kept — use Undo restore to retry." : "";
+    setStatus(
+      `Undo restore failed after ${countLabel(result.importedArtists + result.importedSongs + result.importedSetlists, "record")}: ${describeError(error)}${kept}`,
+      "error",
+    );
+  } finally {
+    restoring = false;
+    syncAddSongControls();
+    renderLanding();
+    renderLibrary();
+    syncUndoRestoreButton();
+  }
+}
+
 /**
  * Restores a backup by re-saving each record through the normal commands, so
  * Rust validation stays authoritative. Records with the same IDs are
@@ -2430,11 +2704,14 @@ async function restoreLibrary(): Promise<void> {
     return;
   }
 
-  let importedArtists = 0;
-  let importedSongs = 0;
-  let importedSetlists = 0;
-  const failures: string[] = [];
-  const logoFailures: string[] = [];
+  const result: BackupApplyResult = {
+    importedArtists: 0,
+    importedSongs: 0,
+    importedSetlists: 0,
+    failures: [],
+    logoFailures: [],
+  };
+  let snapshot: RestoreSnapshot | null = null;
 
   try {
     restoring = true;
@@ -2444,87 +2721,17 @@ async function restoreLibrary(): Promise<void> {
     // disabled state without touching any draft (none can be open here).
     renderLibrary();
 
-    // Import referenced embedded logos before saving any record, so backend
-    // sniffing/downscaling decides the stored name each reference rewrites to.
-    // Parse already dropped invalid/oversized entries; a failed import (e.g.
-    // corrupt image bytes) keeps the original file name, which may still
-    // exist on this device.
-    const renamedLogos = new Map<string, string>();
-    for (const fileName of embeddedLogos) {
-      try {
-        const storedName = await api.importLogo(
-          decodeBackupLogo(envelope.logos[fileName]),
-          fileName,
-        );
-        if (storedName !== fileName) renamedLogos.set(fileName, storedName);
-      } catch (error) {
-        logoFailures.push(`logo “${fileName}” (${describeError(error)})`);
-      }
-    }
-    if (renamedLogos.size > 0) {
-      for (const artist of envelope.artists) {
-        const storedName = artist.logo.file_name
-          ? renamedLogos.get(artist.logo.file_name)
-          : undefined;
-        if (storedName) artist.logo.file_name = storedName;
-      }
-      for (const setlist of envelope.setlists) {
-        const storedName = setlist.logo.file_name
-          ? renamedLogos.get(setlist.logo.file_name)
-          : undefined;
-        if (storedName) setlist.logo.file_name = storedName;
-      }
-    }
+    // Capture the persisted pre-restore state before the first logo import
+    // or record save; a cancelled/failed file copy never blocks the restore.
+    snapshot = await captureRestoreSnapshot();
 
-    for (const [index, artist] of envelope.artists.entries()) {
-      try {
-        await api.saveArtist(artist);
-        importedArtists += 1;
-      } catch (error) {
-        failures.push(`artist ${index + 1} “${artist.name}” (${describeError(error)})`);
-      }
-    }
+    await applyBackupEnvelope(envelope, result);
 
-    for (const [index, song] of envelope.songs.entries()) {
-      try {
-        // Restore re-saves stored records as-is; unfiled ones pass through the
-        // allowance so the envelope round-trips without a bulk import command.
-        await api.saveSong(song, true);
-        importedSongs += 1;
-      } catch (error) {
-        failures.push(`song ${index + 1} “${song.title}” (${describeError(error)})`);
-      }
-    }
-
-    for (const [index, setlist] of envelope.setlists.entries()) {
-      try {
-        await api.saveSetlist(setlist, true);
-        importedSetlists += 1;
-      } catch (error) {
-        failures.push(`setlist ${index + 1} “${setlist.title}” (${describeError(error)})`);
-      }
-    }
-
-    const currentId = current?.id ?? null;
-    const [loadedSongs, loadedArtists, loadedSetlists] = await Promise.all([
-      api.listSongs(),
-      api.listArtists(),
-      api.listSetlists(),
-    ]);
-    pendingLogoRemovals.clear();
-    clearLogoPreview();
-    adoptLoadedState(loadedSongs, loadedArtists, loadedSetlists, currentId);
-    renderAll();
-    if (backendAvailable) {
-      await loadLogoForCurrent();
-    }
-    fitPreview();
-
-    const summary = `Restored ${countLabel(importedArtists, "artist")}, ${countLabel(importedSongs, "song")} and ${countLabel(importedSetlists, "setlist")} from ${baseName(picked.path)}.`;
-    const logoProblems = [...skippedLogos, ...logoFailures];
+    const summary = `Restored ${countLabel(result.importedArtists, "artist")}, ${countLabel(result.importedSongs, "song")} and ${countLabel(result.importedSetlists, "setlist")} from ${baseName(picked.path)}.`;
+    const logoProblems = [...skippedLogos, ...result.logoFailures];
     const problems = [
-      failures.length > 0
-        ? `${countLabel(failures.length, "record")} rejected: ${summarizeRecords(failures)}`
+      result.failures.length > 0
+        ? `${countLabel(result.failures.length, "record")} rejected: ${summarizeRecords(result.failures)}`
         : null,
       skipped.length > 0
         ? `${countLabel(skipped.length, "malformed record")} skipped: ${summarizeRecords(skipped)}`
@@ -2534,14 +2741,18 @@ async function restoreLibrary(): Promise<void> {
         : null,
     ].filter((part): part is string => Boolean(part));
 
+    const snapshotNote = snapshot
+      ? restoreSnapshotNote(snapshot)
+      : " Pre-restore snapshot unavailable — Undo restore is not available for this restore.";
     if (problems.length === 0) {
-      setStatus(summary, "success", 10000);
+      setStatus(`${summary}${snapshotNote}`, "success", 10000);
     } else {
-      setStatus(`${summary} ${problems.join(" ")}`, "error");
+      setStatus(`${summary}${snapshotNote} ${problems.join(" ")}`, "error");
     }
   } catch (error) {
+    const kept = snapshot ? " Pre-restore snapshot kept — use Undo restore to retry." : "";
     setStatus(
-      `Restore failed after ${countLabel(importedArtists + importedSongs + importedSetlists, "record")}: ${describeError(error)}`,
+      `Restore failed after ${countLabel(result.importedArtists + result.importedSongs + result.importedSetlists, "record")}: ${describeError(error)}${kept}`,
       "error",
     );
   } finally {
@@ -2549,6 +2760,7 @@ async function restoreLibrary(): Promise<void> {
     syncAddSongControls();
     renderLanding();
     renderLibrary();
+    syncUndoRestoreButton();
   }
 }
 

@@ -82,7 +82,12 @@
         </div>
       </header>
 
-      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <div class="status-row">
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <button id="undo-restore" class="btn btn-small" type="button" hidden>
+          Undo restore
+        </button>
+      </div>
       <p
         id="status-alert"
         class="sr-only"
