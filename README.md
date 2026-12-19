@@ -65,7 +65,10 @@ not build bundles, initialise mobile projects, or sign anything. Releases
 (`.github/workflows/release.yml`) run on every `v*` tag: Windows, Linux, and
 macOS (ARM) bundles are built and auto-published as GitHub Releases. Keep
 `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`
-versions in sync. Builds are unsigned.
+versions in sync. Builds are unsigned. Optional local enforcement: enable
+the pre-push hook mirroring the gates with
+`git config core.hooksPath .githooks` (bypass once with
+`STAGESHEET_SKIP_PREPUSH=1 git push`); it skips markdown-only pushes, like CI.
 
 Mobile: the backend is mobile-ready (shared `lib.rs` + `mobile_entry_point`),
 but the platform projects are not generated yet. On a machine with the

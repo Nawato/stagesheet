@@ -73,6 +73,8 @@ updated in the same commit as the change they describe.
   compile even for pure model tests (prerequisites in `README.md`).
 - Frontend-only iteration can run in a browser via `npm run dev` (the app
   runs degraded without the Tauri backend).
+- Optional local enforcement: `.githooks/pre-push` runs both gates before
+  pushing (skip markdown-only ranges, like CI); enable per `README.md`.
 - Never widen the frontend `fs` capability or the CSP for a feature; use
   dialog-scoped access and export-only data flows instead.
 
