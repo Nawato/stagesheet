@@ -323,7 +323,8 @@ Serde notes:
   assignment (`save_*` loops with per-record status); declining keeps them
   Unfiled. While visible, the overlay marks header and workspace `inert`;
   Escape closes a reopened landing page (an open artist-edit draft cancels
-  first without closing) and focus returns to the scope switcher. 44px
+  first without closing) and focus returns to the scope switcher; Tab wraps
+  inside the card at both edges. 44px
   targets, labels, keyboard focus, and dialog/menu/select aria throughout.
 - **Confirmations (issue #41)**: every confirm-gated action — dirty-discard
   (`confirmDiscard`, incl. the setlist picker, New/Templates, scope-switch, and

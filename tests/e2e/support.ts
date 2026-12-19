@@ -7,10 +7,12 @@
  * validation for those flows only — it is NOT the data/storage authority.
  * Rust validation, serde defaults, persistence, logo decoding, and backup
  * dialogs stay covered by `cargo test` and manual desktop QA; unsupported
- * commands throw, logo import/removal are intentionally stubbed, and only the
- * error hooks needed for rollback/warning tests are simulated. Export save
- * dialogs/fs writes are captured (`__STAGESHEET_FAKE__.exports()`) so export
- * specs can inspect the written bytes.
+ * commands throw, logo import is deterministic (`imported-N.png`, bytes kept
+ * in `logoFiles`) and removal mirrors the backend's referenced-file skip while
+ * recording actual deletions, and only the error hooks needed for
+ * rollback/warning tests are simulated. Export save dialogs/fs writes are
+ * captured (`__STAGESHEET_FAKE__.exports()`) so export specs can inspect the
+ * written bytes.
  */
 
 import { expect, type Page } from "@playwright/test";
@@ -96,6 +98,8 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
       saveSetlistCalls: 0,
       failSaveSetlistAt: null as number | null,
       failDeleteSetlist: false,
+      importCounter: 0,
+      removedLogos: [] as string[],
     };
 
     const missingArtist = (title: string) =>
@@ -252,10 +256,24 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
           setlist.items.splice(to, 0, item);
           return clone(setlist);
         }
-        case "import_logo":
-          return `fake-${Math.random().toString(36).slice(2)}.png`;
-        case "remove_logo":
+        case "import_logo": {
+          state.importCounter += 1;
+          const name = `imported-${state.importCounter}.png`;
+          if (Array.isArray(args.bytes)) state.logoFiles[name] = args.bytes;
+          return name;
+        }
+        case "remove_logo": {
+          // Mirrors the backend: a still-referenced file is kept, not deleted.
+          const name = String(args.fileName ?? "");
+          const referenced =
+            state.artists.some((artist) => artist.logo?.file_name === name) ||
+            state.setlists.some((setlist) => setlist.logo?.file_name === name);
+          if (!referenced && name in state.logoFiles) {
+            delete state.logoFiles[name];
+            state.removedLogos.push(name);
+          }
           return null;
+        }
         case "plugin:path|resolve_directory":
           return "/fake-app-data";
         case "plugin:path|join":
@@ -313,6 +331,8 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
       setFailDeleteSetlist: (value: boolean) => {
         state.failDeleteSetlist = value;
       },
+      removedLogos: () => [...state.removedLogos],
+      logoFileNames: () => Object.keys(state.logoFiles),
       snapshot: () =>
         clone({
           artists: state.artists,

@@ -600,6 +600,33 @@ function bindEvents(): void {
     }
   });
   landingOverlay.addEventListener("keydown", (event) => {
+    // Modal containment (#46): inert alone blocks the background but lets
+    // Tab escape past the last control to <body>; wrap at both edges like
+    // the choice/list dialogs.
+    if (event.key === "Tab") {
+      const focusable = Array.from(
+        landingOverlay.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter(
+        (element) =>
+          !("disabled" in element && element.disabled) && element.getClientRects().length > 0,
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !landingOverlay.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !landingOverlay.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+      return;
+    }
     if (event.key === "Escape" && activeArtistId !== null) {
       event.preventDefault();
       // An open edit draft cancels first (focus returns to its Edit button)
