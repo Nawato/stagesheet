@@ -178,6 +178,15 @@ Serde notes:
   failure aborts leaving the source current. Success selects the clean copy
   (stays in scope via the copied artist). No sheet/layout change.
 
+- **Date-grouped setlist picker (#30)**: the header `#setlist-select` stays a
+  native select, grouped by month with localized labels and chronological
+  group order (`<optgroup>`) within the active scope: current/future months
+  first (soonest first, dates ascending), then `Undated` by title, then past
+  months most-recent first (dates descending), title/id tie-breaks. Malformed
+  or missing dates land in `Undated`; an empty scope's blank draft stays a
+  plain option. An out-of-scope current setlist stays selectable in its
+  month/Undated group; editing the current date re-groups it. No model/storage
+  change.
 - **Reverse song lookup (#29)**: library rows derive setlist membership from
   the saved cache by `Song.id` only (unsaved draft excluded); the history line
   is a dialog trigger (`in N setlists · last setlist …`; songs with none show

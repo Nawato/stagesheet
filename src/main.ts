@@ -505,6 +505,7 @@ function bindEvents(): void {
     if (!current || captureGuard()) return;
     current.date = dateInput.value || null;
     markDirty();
+    renderSetlistSelect();
     renderSheet();
   });
   targetRuntimeInput.addEventListener("change", () => {
@@ -2993,9 +2994,71 @@ function renderScopePicker(): void {
   newSetlistHint.hidden = !newUnavailable;
 }
 
+interface SetlistSelectEntry {
+  id: string;
+  title: string;
+  date: string | null;
+  monthKey: string | null;
+}
+
+/** `YYYY-MM` bucket for a valid calendar date; invalid/missing dates go to Undated. */
+function setlistMonthKey(date: string | null): string | null {
+  if (!date) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(0);
+  parsed.setUTCFullYear(year, month - 1, day);
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${match[1]}-${match[2]}`;
+}
+
+const setlistMonthFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function formatSetlistMonthLabel(key: string): string {
+  const [year, month] = key.split("-").map(Number);
+  const parsed = new Date(0);
+  parsed.setUTCFullYear(year, month - 1, 1);
+  if (Number.isNaN(parsed.getTime())) return key;
+  return setlistMonthFormatter.format(parsed);
+}
+
+function currentSetlistMonthKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function compareSetlistSelectEntries(
+  left: SetlistSelectEntry,
+  right: SetlistSelectEntry,
+  upcoming: boolean,
+): number {
+  if (left.date && right.date && left.date !== right.date) {
+    return left.date < right.date ? (upcoming ? -1 : 1) : upcoming ? 1 : -1;
+  }
+  if (left.date && !right.date) return -1;
+  if (!left.date && right.date) return 1;
+  const byTitle = left.title.localeCompare(right.title);
+  if (byTitle !== 0) return byTitle;
+  return left.id.localeCompare(right.id);
+}
+
 function renderSetlistSelect(): void {
   const fragment = document.createDocumentFragment();
   const options = setlists.filter((setlist) => setlistInScope(setlist));
+  const hadScopedOptions = options.length > 0;
 
   const scope = activeScopeArtist();
   if (options.length === 0 && scope) {
@@ -3015,14 +3078,76 @@ function renderSetlistSelect(): void {
     options.push(current);
   }
 
-  for (const setlist of options) {
-    const option = document.createElement("option");
-    option.value = setlist.id;
+  const entries: SetlistSelectEntry[] = options.map((setlist) => {
     const isCurrent = current?.id === setlist.id;
+    const source = isCurrent && current ? current : setlist;
+    const rawDate = source.date?.trim() || null;
+    const monthKey = setlistMonthKey(rawDate);
     const unsaved = isCurrent && !setlists.some((item) => item.id === setlist.id);
     const title = isCurrent ? current?.title : setlist.title;
-    option.textContent = `${title?.trim() || "Untitled setlist"}${unsaved ? " (unsaved)" : ""}`;
+    return {
+      id: setlist.id,
+      title: `${title?.trim() || "Untitled setlist"}${unsaved ? " (unsaved)" : ""}`,
+      date: monthKey ? rawDate : null,
+      monthKey,
+    };
+  });
+
+  const monthGroups = new Map<string, SetlistSelectEntry[]>();
+  const undated: SetlistSelectEntry[] = [];
+  for (const entry of entries) {
+    if (!entry.monthKey) {
+      undated.push(entry);
+      continue;
+    }
+    const group = monthGroups.get(entry.monthKey) ?? [];
+    group.push(entry);
+    monthGroups.set(entry.monthKey, group);
+  }
+
+  const currentMonth = currentSetlistMonthKey();
+  const upcomingKeys = [...monthGroups.keys()].filter((key) => key >= currentMonth).sort();
+  const pastKeys = [...monthGroups.keys()].filter((key) => key < currentMonth).sort().reverse();
+
+  const appendGroup = (
+    label: string,
+    groupEntries: SetlistSelectEntry[],
+    upcoming: boolean,
+  ): void => {
+    if (groupEntries.length === 0) return;
+    groupEntries.sort((left, right) => compareSetlistSelectEntries(left, right, upcoming));
+    const group = document.createElement("optgroup");
+    group.label = label;
+    for (const entry of groupEntries) {
+      const option = document.createElement("option");
+      option.value = entry.id;
+      option.textContent = entry.title;
+      group.append(option);
+    }
+    fragment.append(group);
+  };
+
+  // An empty scope shows its disabled placeholder plus the unsaved blank draft;
+  // keep that draft a plain option instead of a contradictory "Undated" group.
+  const onlyBlankDraft =
+    !hadScopedOptions &&
+    entries.length === 1 &&
+    entries[0].monthKey === null &&
+    entries[0].id === current?.id &&
+    !setlists.some((setlist) => setlist.id === entries[0].id);
+  if (onlyBlankDraft) {
+    const option = document.createElement("option");
+    option.value = entries[0].id;
+    option.textContent = entries[0].title;
     fragment.append(option);
+  } else {
+    for (const key of upcomingKeys) {
+      appendGroup(formatSetlistMonthLabel(key), monthGroups.get(key) ?? [], true);
+    }
+    appendGroup("Undated", undated, true);
+    for (const key of pastKeys) {
+      appendGroup(formatSetlistMonthLabel(key), monthGroups.get(key) ?? [], false);
+    }
   }
 
   setlistSelect.replaceChildren(fragment);

@@ -82,6 +82,14 @@ commit as each change.
   song id (unsaved draft excluded, undated setlists count without a date,
   never labelled "played"); songs in no saved setlist show `Not in any
   setlist`.
+- Date-grouped setlist picker (#30): the native `#setlist-select` groups
+  in-scope setlists by month with localized labels and chronological group
+  order (`<optgroup>`): current/future months first (soonest month, dates
+  ascending), then `Undated` by title, then past months most-recent first
+  (dates descending), with title/id tie-breaks. Malformed/missing dates go to
+  `Undated`; an empty scope's blank draft stays a plain option. An
+  out-of-scope current setlist stays selectable in its own group; editing the
+  current date re-renders the picker. No model/storage/schema change.
 - Reverse song lookup (#29): the library history line is a 44px button that
   opens a modal listing the saved setlists containing the song (title, date
   when present, resolved artist/`Unfiled` only when it differs from the active
@@ -325,5 +333,5 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #29 reverse lookup,
-  and #31 duplicate-title warning implemented above): capo field #28,
-  date-grouped setlist picker #30, starter templates #32.
+  #30 date-grouped picker, and #31 duplicate-title warning implemented
+  above): capo field #28, starter templates #32.

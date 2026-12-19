@@ -2385,6 +2385,37 @@ cross-scope Add gate, stale-branch focus/status, and docs sync; re-reviews
 approved. Deferred minor: the list dialog still repeats the choice-dialog
 modal scaffold (extract when the next list dialog lands).
 
+## Date-grouped setlist picker (issue #30) — Done
+
+Presentation decision: keep the existing native `<select id="setlist-select">`
+and group its `<option>`s with `<optgroup label="Month YYYY">` — no custom list
+panel, new control id, or interaction change. Grouping applies only to the
+active scope's setlists; an out-of-scope current setlist stays selectable in
+its own month/Undated group (unchanged availability rule). Order: current and
+future months first (soonest month first; dates ascending inside), then
+`Undated` sorted by title, then past months (most recent month first; dates
+descending inside), with title/id tie-breaks. Month labels are locale month +
+year (`Intl.DateTimeFormat`); missing/malformed dates land in `Undated`.
+Editing the current setlist's date re-renders the picker so the open option
+moves immediately. No model, storage, IPC, or backup change.
+
+### Shipped notes
+
+`renderSetlistSelect()` builds month/undated buckets from scoped options plus
+the current fallback; native optgroups keep keyboard behavior and dirty-guard
+switching unchanged. Full calendar-date validation routes malformed dates to
+`Undated`; an empty scope's blank draft stays a plain option after the disabled
+placeholder. `dateInput` re-renders the picker on input alongside the sheet.
+Manual desktop QA is pending (no desktop session here): verify grouping per
+scope, dirty-guard switching, Undated reachability, and keyboard use at full
+and narrow widths; static review confirms native `<optgroup>` preserves the
+control and focus/guard flow is unchanged.
+
+Reviewed 2026-12-19: UX/UI designer, frontend developer; fixed full-date
+validation/year formatting, empty-scope blank-draft grouping, localized-order
+docs wording, and recorded pending manual QA; re-reviews approved. Deferred
+minor: locale display for absurd years below 100 (real dates unaffected).
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`

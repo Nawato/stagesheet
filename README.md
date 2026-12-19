@@ -98,7 +98,10 @@ StageSheet is artist-first:
   or pick one from the list (logo thumbnails, song/setlist counts) — plus an
   **Unfiled** entry when legacy records have no artist. Artists are managed
   there (inline Edit/Delete with the unfiled consequence named). The header
-  picker is the scope switcher; it returns via **Choose artist…**.
+  picker is the scope switcher; it returns via **Choose artist…**. The setlist
+  picker groups its options by month within the active scope (current/future
+  months first, then Undated, then past months) while keeping keyboard
+  switching and the dirty guard unchanged.
 - The library shows only the active artist's songs and combines scope with
   instant search (title, resolved artist, key, tuning), sort, and a "Has
   tuning" filter — all view-only. Rows offer Add, Duplicate, inline **Edit**
