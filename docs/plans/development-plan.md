@@ -196,7 +196,7 @@ WebView2/WKWebView when available):**
 | `html-to-image` fidelity in WebKitGTK (SVG foreignObject) | Phase 5a spike verified the raster path with the prep step; cross-engine and physical-paper QA remain in Phase 6; PNG fallback and vector PDF via `typst` stay post-MVP options |
 | Print pagination differs per engine | Repeated thead/tfoot + `break-inside: avoid` already implemented; manual paper QA per engine |
 | `cargo test` needs webkit2gtk system libs locally and in CI | README prerequisite; `.github/workflows/ci.yml` installs the packages; optional dependency-light test crate if blocked |
-| Temp+rename writes have no `fsync`; a crash can lose the newest write (Windows does remove+rename, widening the window) | Accepted for MVP; backup/restore (P1) gives users an escape hatch; add fsync if data loss is ever reported |
+| Temp+rename writes had no `fsync`; a crash could lose the newest write | Mitigated by issue #16: temp file `sync_all()` before atomic rename (also for logo imports), failed writes clean up their temp file, and Unix parents are fsynced after rename; Windows directory fsync is a documented no-op. Backup/restore remains the escape hatch. |
 | `songs.json` degrades past ~1000 songs / slow search | Trigger to migrate to SQLite (P3) |
 | Count-based column presets drifted for some toggle combos | Fixed by Feature 10: per-combination widths summing to 100% + alignment QA matrix |
 | Tall-sheet + overlay preview reads as cut-off text | Feature 11: paginated A4 frames with repeated header/footer for preview and print |

@@ -365,7 +365,11 @@ Serde notes:
 └── logos/<uuid>.<ext>    # PNG / JPEG / SVG, max 5 MiB
 ```
 
-- Writes: temp file + rename, serialized by a tokio mutex.
+- Writes: JSON records and imported logos go through temp file + `sync_all()`
+  + atomic rename (replaces existing files on Unix and Windows), serialized by
+  a tokio mutex; failure removes the temp file. On Unix the parent directory is
+  fsynced after rename (directory-sync errors propagate); Windows has no
+  directory-fsync equivalent, a documented no-op.
 - Logo file names are plain names (no separators, `..`, drive letters, or `:`).
 - Setlist and artist logos share `logos/` and the same `import_logo` path.
   `remove_logo` deletes a file only when no setlist or artist record references

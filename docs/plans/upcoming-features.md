@@ -2497,6 +2497,37 @@ and the label names tuning; legacy songs with `Capo 2` in Tuning plus the new
 field show two Capo lines (no silent migration; display-time suppression out
 of scope); typed free-text spacing such as `Capo2` is preserved.
 
+## Durable JSON storage writes (issue #16) — Done
+
+`write_file_atomic()` writes a temp file, calls `sync_all()` before dropping
+it, atomically renames over the destination (Rust/tokio rename replaces
+existing files on Unix and Windows — the old Windows remove-then-rename block
+was removed), then fsyncs the parent directory on Unix (`sync_parent_dir()`;
+Windows has no directory-fsync equivalent, a documented no-op). Failed writes
+remove their temp file. Both JSON records (`write_json`) and logo imports use
+this path; deletions stay direct. The tokio writer mutex and
+`Result<T, AppError>` error surface are unchanged. Storage tests cover
+complete replacement/valid JSON/no leftover temp on success, failed-write temp
+cleanup, and existing CRUD; kill-power fsync ordering remains a static/manual
+check (not simulated in a unit test). `SKILL.md`, README, and the
+development-plan risk row are updated.
+
+### Shipped notes
+
+`write_file_atomic()` is shared by JSON writes and logo imports under the
+existing write lock. The obsolete Windows remove-then-rename block was removed
+because Rust/tokio rename replaces existing files on Windows; Windows only
+lacks directory fsync (documented no-op).
+
+Reviewed 2026-12-19: Rust/Tauri backend developer, software architect,
+end-user (UX/UI and frontend trimmed — storage-only diff). Fixed Windows
+remove-then-rename window, extended durable writes to logo imports, added
+failed-write temp cleanup test, and synced docs. Re-reviews approved.
+Waived/deferred minors: corrupt-store recovery UX is pre-existing/out of scope
+(backup commands read the same broken JSON); post-rename directory-sync errors
+propagate (documented); newly created ancestor directory entries are not
+separately fsynced.
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`

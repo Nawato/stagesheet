@@ -82,9 +82,11 @@ npx tauri icon app-icon.png   # regenerate desktop/mobile icon sets
 
 ## Storage
 
-Everything is local JSON under `<app_data_dir>/stagesheet/` (`songs.json`,
-`artists.json`, `setlists/<uuid>.json`, `logos/<uuid>.<ext>`), written via
-temp-file + rename under a mutex. The frontend `fs` capability is scoped to
+Everything lives locally under `<app_data_dir>/stagesheet/`: JSON records
+(`songs.json`, `artists.json`, `setlists/<uuid>.json`) and logo files
+(`logos/<uuid>.<ext>`), all written via temp-file + fsync + atomic rename
+under a mutex (parent directory fsync on Unix; Windows has no directory-fsync
+equivalent, so that step is a no-op). The frontend `fs` capability is scoped to
 `$APPDATA/stagesheet/**`. Logos are content-sniffed (PNG/JPEG/SVG), capped at
 5 MiB, downscaled past 1024 px (rasters only; SVG stays vector), stored under
 generated names in one pool shared by setlists and artists, and removed only

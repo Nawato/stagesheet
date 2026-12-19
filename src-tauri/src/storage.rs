@@ -9,8 +9,10 @@
 //! logos/<uuid>.<ext>    imported band logos
 //! ```
 //!
-//! Writes go through a temporary file plus rename so a crash cannot leave a
-//! half-written JSON document behind.
+//! Writes go through a temporary file plus atomic rename so a crash cannot
+//! leave a half-written document behind. The temp file is fsync'd before
+//! rename and the parent directory is fsync'd after rename on Unix; Windows has
+//! no directory fsync equivalent (documented no-op there).
 
 use std::borrow::Cow;
 use std::io::Cursor;
@@ -21,6 +23,7 @@ use image::ImageFormat;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tauri::{AppHandle, Manager};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -312,8 +315,9 @@ impl Storage {
         let logos_dir = self.logos_dir();
         let _guard = self.write_lock.lock().await;
 
-        tokio::fs::create_dir_all(&logos_dir).await?;
-        tokio::fs::write(logos_dir.join(&file_name), data.as_ref()).await?;
+        let path = logos_dir.join(&file_name);
+        let temp_path = logos_dir.join(format!("{file_name}.tmp"));
+        write_file_atomic(&path, &temp_path, data.as_ref()).await?;
 
         Ok(file_name)
     }
@@ -382,23 +386,62 @@ impl Storage {
 
     /// Caller must hold `write_lock`.
     async fn write_json<T: Serialize>(&self, path: &Path, value: &T) -> Result<(), AppError> {
-        if let Some(parent) = path.parent() {
-            tokio::fs::create_dir_all(parent).await?;
-        }
-
         let data = serde_json::to_vec_pretty(value)?;
         let temp_path = path.with_extension("json.tmp");
-        tokio::fs::write(&temp_path, &data).await?;
-
-        #[cfg(windows)]
-        if tokio::fs::try_exists(path).await.unwrap_or(false) {
-            // Windows cannot rename over an existing file.
-            tokio::fs::remove_file(path).await?;
-        }
-
-        tokio::fs::rename(&temp_path, path).await?;
-        Ok(())
+        write_file_atomic(path, &temp_path, &data).await
     }
+}
+
+/// Durable atomic replace: write temp file, fsync it, rename over destination
+/// (replaces existing files on Unix and Windows), then fsync the parent dir on
+/// Unix. Cleans up the temp file on any failure.
+async fn write_file_atomic(path: &Path, temp_path: &Path, data: &[u8]) -> Result<(), AppError> {
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+
+    let result = async {
+        let mut temp = tokio::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(temp_path)
+            .await?;
+        temp.write_all(data).await?;
+        // Flush file data/metadata before the rename makes it visible.
+        temp.sync_all().await?;
+        drop(temp);
+
+        tokio::fs::rename(temp_path, path).await?;
+        sync_parent_dir(path).await?;
+        Ok::<(), AppError>(())
+    }
+    .await;
+
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(temp_path).await;
+    }
+    result
+}
+
+/// Flushes the directory entry created by the rename on platforms that support
+/// directory handles (Unix). Windows has no directory-fsync equivalent, so this
+/// is a documented no-op there; the temp file itself was already fsync'd before
+/// the atomic replace. Directory-sync errors propagate so callers know the
+/// rename's parent entry was not confirmed durable.
+async fn sync_parent_dir(path: &Path) -> Result<(), AppError> {
+    #[cfg(unix)]
+    {
+        if let Some(parent) = path.parent() {
+            let dir = tokio::fs::File::open(parent).await?;
+            dir.sync_all().await?;
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+    Ok(())
 }
 
 /// Returns re-encoded bytes when the longest edge exceeds
@@ -497,6 +540,54 @@ mod tests {
         tokio::fs::read(storage.logos_dir().join(file_name))
             .await
             .expect("read stored logo")
+    }
+
+    #[tokio::test]
+    async fn json_writes_replace_completely_and_leave_no_temp_file() {
+        let (_dir, storage) = storage();
+        let path = storage.songs_path();
+
+        storage
+            .write_json(&path, &serde_json::json!([{ "title": "First" }]))
+            .await
+            .expect("first write");
+        let first = tokio::fs::read_to_string(&path).await.expect("read first");
+        assert!(first.contains("First"));
+        assert!(!path.with_extension("json.tmp").exists());
+
+        storage
+            .write_json(&path, &serde_json::json!([{ "title": "Second" }]))
+            .await
+            .expect("second write");
+        let second = tokio::fs::read_to_string(&path).await.expect("read second");
+        assert!(second.contains("Second"));
+        assert!(!second.contains("First"), "old content must be replaced");
+        assert!(!path.with_extension("json.tmp").exists());
+        serde_json::from_str::<serde_json::Value>(&second).expect("valid JSON");
+    }
+
+    #[tokio::test]
+    async fn failed_atomic_write_cleans_up_temp_file() {
+        let (_dir, storage) = storage();
+        let path = storage.songs_path();
+        // A directory at the destination makes the rename fail after the temp
+        // file has been written.
+        tokio::fs::create_dir_all(&path)
+            .await
+            .expect("blocking dir");
+        let temp_path = path.with_extension("json.tmp");
+
+        assert!(
+            storage
+                .write_json(&path, &serde_json::json!([]))
+                .await
+                .is_err()
+        );
+        assert!(
+            !temp_path.exists(),
+            "failed write must remove its temp file"
+        );
+        assert!(path.is_dir(), "destination is left untouched");
     }
 
     #[test]

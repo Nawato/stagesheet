@@ -90,6 +90,14 @@ commit as each change.
   an ordinary dirty draft; cancel/Escape creates nothing; both buttons are
   unavailable in the Unfiled scope. The same modal shell now backs the #29
   lookup dialog. No model/storage/schema change; desktop QA pending.
+- Durable storage writes (#16): shared `write_file_atomic` writes a temp file,
+  `sync_all`s it, atomically renames over the destination (Unix and Windows
+  replace; old Windows remove-then-rename block removed), removes the temp on
+  failure, and fsyncs the Unix parent directory after rename (Windows
+  directory sync is a documented no-op). JSON records and logo imports share
+  the path; writer mutex/error surface unchanged. Tests cover replacement/valid
+  JSON/no temp leftovers and failed-write cleanup; `SKILL.md`/README/
+  development-plan risk note updated.
 - Capo field (#28): free-text optional `Song.capo` mirroring `tuning`
   (serde default, trimmed both directions, blank → none, save-only ≤ 24 chars,
   no transposition logic), plus TS mirror/backup normalization (schema stays
@@ -349,8 +357,8 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
 - Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, frontend
   test harness #10, undo design #11, S/M/L presets #12, moving songs between
-  artists #13, propagation follow-ups #14, persistent logo retry #15, `fsync`
-  writes #16, dependency-light test crate #17, Feature 31 hint #18, waived
+  artists #13, propagation follow-ups #14, persistent logo retry #15,
+  dependency-light test crate #17, Feature 31 hint #18, waived
   Feature 27 items #19, stale README backup docs #20, a11y conformance target
   #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
