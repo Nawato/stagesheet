@@ -67,6 +67,17 @@ commit as each change.
   `save_song` path in the active artist scope (per-title failures continue
   and report; editing, scope switches, and other library writes are refused
   while a batch runs; Unfiled scope refuses with a reason).
+- Delete undo for songs/setlists (issue #53 slice 1, desktop QA pending):
+  a confirmed song/setlist delete snapshots the cached/persisted record and,
+  only after the delete succeeds, offers a session-only **Undo** button beside
+  the status line (LIFO stack, no focus steal, idle entries never dirty or
+  prompt on close). Undo re-saves the snapshot through the normal `save_*`
+  path after a freshness re-read (same id reappearing skips by name); failed
+  writes stay pending for retry, and scope switch/entry plus completed
+  restore expire entries. Unfiled (`artist_id: None`) deletes offer no Undo
+  and setlist deletes drop the "cannot be undone" copy for undoable records;
+  an undoable setlist delete defers its own-logo `remove_logo` to expiry
+  (a consumed undo never calls it). No model/IPC/schema change.
 - Preflight warnings: Print/Export first show a dismissible warning dialog
   when the draft has problems (empty running order, duplicated songs,
   missing duration/key where those columns show, zero-length breaks,
