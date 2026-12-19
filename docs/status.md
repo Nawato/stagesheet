@@ -245,6 +245,14 @@ commit as each change.
   lookup, templates, split/rollback, moves/hint, and logo-warning/blank-draft
   flows. Wired into package scripts, the optional pre-push hook, and CI with
   Playwright Chromium cache/install.
+- PR delivery workflow: AGENTS.md/SKILL.md require topic branch + PR with
+  squash auto-merge; `auto-merge.yml` enables it on `pull_request` for
+  same-repo PRs and `ci.yml` runs the required `Frontend build + Rust tests`
+  check on every push to `main` and every PR (md paths-ignore removed so docs
+  PRs also report). Repo auto-merge and delete-branch-on-merge enabled;
+  branch protection requires the check and a PR with 0 approvals (admins
+  break-glass; PR CI is the gate since BOT merges may skip post-merge push
+  runs).
 - GitHub Actions regression gate (`.github/workflows/ci.yml`): Node 20 runs
   `npm ci`, cached Playwright Chromium install, `npm test` (build + Vitest +
   Playwright), and `npm run test:rust` on `ubuntu-latest` with the

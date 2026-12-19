@@ -734,6 +734,24 @@ model fields are snake_case.
   preview shows the logo placeholder, and the logo must be re-imported
   manually. Embedding bytes is a future envelope version.
 
+## Delivery and CI
+
+Every change ships through a topic branch and pull request — never a direct
+push to `main` except documented break-glass. `.github/workflows/ci.yml` runs
+on every push to `main` and every pull request and exposes the required check
+`Frontend build + Rust tests`: `npm ci`, cached Playwright Chromium install,
+`npm test` (production build, test/config typecheck, Vitest units, Playwright
+Chromium E2E), and `npm run test:rust`. `.github/workflows/auto-merge.yml`
+enables squash auto-merge for same-repository PRs; GitHub merges only after
+the required check passes (PR CI is the gate — merges via `GITHUB_TOKEN` may
+not trigger a post-merge push run; the repository `delete_branch_on_merge`
+setting removes the remote topic branch). Run the same Gates locally and
+complete the tiered review round before opening the PR. Branch protection
+trusts the repo-owned CI workflow and package scripts; if collaborators or
+bots gain write access, require review/CODEOWNERS for `.github/workflows/**`.
+The classic protection keeps admin break-glass available (`enforce_admins`
+off; no required approvals so self-authored PRs can auto-merge).
+
 ## Tests that must stay green
 
 - `cargo test` in `src-tauri`: model/serde round-trips (legacy first-draft

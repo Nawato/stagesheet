@@ -8,11 +8,7 @@ name: CI
 on:
   push:
     branches: [main]
-    # Markdown-only changes (docs, plans, README, SKILL) cannot affect the
-    # build or tests; skip the gate for them.
-    paths-ignore: ["**.md"]
   pull_request:
-    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 permissions:

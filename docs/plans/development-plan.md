@@ -162,7 +162,9 @@ actually hurts.
 
 **Frontend gate:** `npm run build` (TypeScript strict + Vite production
 bundle) plus `npm test` (Vitest units + Playwright Chromium E2E). All gates
-run in CI on every push to `main` and every pull request.
+run in CI on every push to `main` and every pull request; delivery uses topic
+branches + PRs with squash auto-merge and the required `Frontend build + Rust
+tests` check (no direct `main` pushes; PR CI is the merge gate).
 
 **Frontend harness (Phase 6, shipped as #10):** Playwright smoke against the
 production frontend in degraded mode (`backendAvailable = false`) covers

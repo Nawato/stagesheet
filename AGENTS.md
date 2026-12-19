@@ -44,6 +44,17 @@ updated in the same commit as the change they describe.
 
 ## Workflow
 
+- **Every change lands through a pull request, never a direct push to
+  `main`.** Create a topic branch (e.g. `feat/library-foo`,
+  `fix/storage-bar`), run all Gates locally, commit, push the branch, and
+  open a PR with a Conventional Commit title (`gh pr create`). Then enable
+  squash auto-merge (`gh pr merge --auto --squash`); the `Auto-merge`
+  workflow also enables it for same-repo PRs, and the required
+  `Frontend build + Rust tests` CI check (build + typecheck + Vitest +
+  Playwright + `cargo test`) must pass before GitHub merges. Remote topic
+  branches are deleted on merge by the repository setting. Do not merge
+  red checks or bypass branch protection; direct `main` pushes are
+  break-glass only and must be recorded in the issue/PR.
 - Start from the linked GitHub issue when one exists. Reference files and
   section names in issues/commits, never line numbers (they drift).
 - Single-file trivial/docs edits: in-session. Otherwise split work into
@@ -114,8 +125,12 @@ Apply the lens matching the change; full rounds cover all three:
   compile even for pure model tests (prerequisites in `README.md`).
 - Frontend-only iteration can run in a browser via `npm run dev` (the app
   runs degraded without the Tauri backend).
-- Optional local enforcement: `.githooks/pre-push` runs both gates before
-  pushing (skip markdown-only ranges, like CI); enable per `README.md`.
+- CI (`.github/workflows/ci.yml`) runs the Gates on every push to `main`
+  and every pull request (`Frontend build + Rust tests` required check).
+  PR CI is the merge gate; merges via `GITHUB_TOKEN` may not trigger the
+  post-merge push run. Optional local enforcement: `.githooks/pre-push`
+  runs both gates before pushing (skips markdown-only local ranges); enable
+  per `README.md`.
 - Never widen the frontend `fs` capability or the CSP for a feature; use
   dialog-scoped access and export-only data flows instead.
 
@@ -129,7 +144,9 @@ Apply the lens matching the change; full rounds cover all three:
 ## Commits
 
 - Commit only when the user asks; otherwise leave changes uncommitted and
-  report the files touched.
+  report the files touched. When asked to commit/push, push a topic branch
+  and open a PR with auto-merge per "Workflow" above — do not push directly
+  to `main`.
 - Conventional Commits with a scope — types: `feat`, `fix`, `docs`,
   `chore`; scopes: `plans`, `release`, `ci`, `sheet`, `print`, `export`,
   `library`, `artists`, `setlists`, `backup`, `logo`, `workspace`,

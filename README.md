@@ -43,7 +43,7 @@ tests/
 vitest.config.ts         unit-test config
 playwright.config.ts     Chromium E2E config (previews the production build)
 docs/                    plans/ (specs + dev plan), status.md (done vs missing)
-.github/workflows/       ci.yml (build + unit/E2E + Rust tests), release.yml (v* tags)
+.github/workflows/       ci.yml (build + unit/E2E + Rust tests), auto-merge.yml, release.yml (v* tags)
 SKILL.md                 schema/convention contract for coding agents
 AGENTS.md                agent entry point: hard rules, gates, commits
 LICENSE                    MIT
@@ -73,18 +73,23 @@ frontend: degraded no-backend smoke (sheet rendering, breaks, reordering,
 auto-fit, A4 print CSS/colors) plus seeded flows using an in-memory Tauri IPC
 fake (`tests/e2e/support.ts`). Desktop-only storage/paper QA stays manual.
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, caches/installs Playwright
-Chromium, then `npm test` (which builds the frontend and runs Vitest +
-Playwright) and `npm run test:rust` on `ubuntu-latest` for pushes to `main`
-and PRs; it does not build bundles, initialise mobile projects, or sign
-anything. Releases
+Every change lands via a topic branch and pull request: `.github/workflows/ci.yml`
+runs the required `Frontend build + Rust tests` check on every push to `main`
+and every PR (`npm ci`, cached Playwright Chromium install, `npm test` —
+build + typecheck + Vitest + Playwright — and `npm run test:rust`). The
+`.github/workflows/auto-merge.yml` workflow enables squash auto-merge for
+same-repo PRs; remote branches are removed by the repo's
+`delete_branch_on_merge` setting. GitHub merges once the check passes; PR CI
+is the gate (auto-merges via `GITHUB_TOKEN` may not trigger a post-merge push
+run). Direct pushes to `main` are break-glass only. CI does not build
+bundles, initialise mobile projects, or sign anything. Releases
 (`.github/workflows/release.yml`) run on every `v*` tag: Windows, Linux, and
 macOS (ARM) bundles are built and auto-published as GitHub Releases. Keep
 `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`
 versions in sync. Builds are unsigned. Optional local enforcement: enable
 the pre-push hook mirroring the gates with
 `git config core.hooksPath .githooks` (bypass once with
-`STAGESHEET_SKIP_PREPUSH=1 git push`); it skips markdown-only pushes, like CI.
+`STAGESHEET_SKIP_PREPUSH=1 git push`); it skips markdown-only local ranges.
 
 Mobile: the backend is mobile-ready (shared `lib.rs` + `mobile_entry_point`),
 but the platform projects are not generated yet. On a machine with the

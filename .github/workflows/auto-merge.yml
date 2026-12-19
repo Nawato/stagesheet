@@ -1,0 +1,40 @@
+name: Auto-merge
+
+# Enables GitHub auto-merge (squash) for same-repository PRs once CI reports
+# success. Requires the repository setting `allow_auto_merge`; the required
+# check is the `Frontend build + Rust tests` job in ci.yml. `pull_request`
+# runs this workflow for the PR that introduces it; fork PRs get a read-only
+# token and are skipped by the same-repo guard. No checkout or third-party
+# code runs here.
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  enable-auto-merge:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enable squash auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          state=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest')
+          if [ "$state" = "null" ]; then
+            gh pr merge --auto --squash "$PR_URL"
+          else
+            echo "Auto-merge is already enabled."
+          fi
