@@ -1,51 +1,95 @@
 # StageSheet — agent notes
 
-Entry point for coding agents working in this repo. The data contract lives
-in `SKILL.md`; feature specs and the development plan live in `docs/plans/`.
+Tauri v2 + vanilla TypeScript/Vite (`src/`) + Rust (`src-tauri/`). This is
+**not** a Next.js project: never load Next.js skills or reviewers here, even
+if a global agent config assumes otherwise.
 
-## Before changing code
+The data contract lives in `SKILL.md`; feature specs and the development plan
+live in `docs/plans/`; the backlog lives in GitHub issues (mapped in
+`docs/status.md`). Product constraints: `PRODUCT.md`. Visual system:
+`DESIGN.md`.
 
-1. Read `SKILL.md` before editing models, storage, IPC, or the printable
-   sheet. Its hard rules are non-negotiable: black-on-white A4 output,
-   Rust-computed durations, storage under `<app_data_dir>/stagesheet/` with
-   the frontend `fs` capability scoped to `$APPDATA/stagesheet/**`, every
-   Tauri command `async` returning `Result<T, AppError>`, logos via `<img>`
-   only.
-2. Feature specs in `docs/plans/upcoming-features.md` extend the contract;
-   never fork it. Plans and the status list (`docs/status.md`) are updated in
-   the same commit as the change they describe.
+## Read first (by task)
 
-## Implementation workflow
+Always read the `SKILL.md` hard rules. Then only the relevant sections —
+do not load the whole contract for unrelated work:
 
-- Multi-file/non-trivial work: delegate via `subagent`; parent
-  plans/dispatches/merges and triages disagreements (`SKILL.md`/Gates
-  wins). Single-file trivial/docs edits in-session.
-- Feature/behavior changes, plus contract-adjacent refactors (IPC,
-  storage, `fs`/CSP, serde), after `Gates` pass: one parallel review
-  round with up to five `general` reviewers (no Next.js reviewers —
-  this is a Tauri project). Prompt each with the repo stack (Tauri v2,
-  TypeScript/Vite `src/`, Rust `src-tauri/`, `SKILL.md`, Gates) acting
-  as: UX/UI designer (dialogs, focus, 44px targets, status
-  announcements), frontend developer, Rust/Tauri backend developer,
-  software architect (contract/scope, plan coherence), end-user
-  (landing/scope/print/paper path). Parent may trim roles to the change
-  surface with a logged reason. Skip for docs-only/trivial.
-- Apply only `SKILL.md`/Gates-breaking must-fix in the same commit; log
-  waived items. Stop after 1 round; 2nd round only if a fix broke
-  `Gates`. Note as `Reviewed YYYY-MM-DD: <agents>, <fixes
-  applied/waived>` under the spec's `### Shipped notes`.
+- Models/serde/types → `SKILL.md` "Data contract" (`models.rs`, `types.ts`)
+- Storage/IPC/backup/capabilities → "Storage", "IPC surface",
+  "Backup / restore" (`storage.rs`, `commands.rs`, `capabilities/`)
+- Sheet/print/export → "Sheet markup and CSS", "Export"
+  (`sheet.ts`, `pages.ts`, `exporter.ts`, `print.css`)
+- UI/copy/product calls → `PRODUCT.md`, `DESIGN.md`
+- Feature work → its spec in `docs/plans/upcoming-features.md` and its
+  linked GitHub issue
+
+Specs extend the contract, never fork it. Plans and `docs/status.md` are
+updated in the same commit as the change they describe.
+
+## Common traps (learned in review — check before designing)
+
+- `allow_unfiled` is a UX-convention trust used by exactly three paths:
+  backup restore, artist-deletion reference-nulling, stored-unfiled reorder.
+- Blob URLs never reach the export raster; export uses `storedLogoDataUrl()`.
+- `<colgroup>` is the only column-width source; `SheetOptions` uses a
+  container-level `#[serde(default)]` — never field-level bool defaults.
+- Artist logo width/alignment are render-dead: the file resolves
+  own → artist → none, geometry always comes from `setlist.logo`.
+- Logos render only via `<img src>` (never inline SVG); the sheet is
+  black-on-white A4 and never prints an artist name.
+- Backup schema bumps only when per-record normalizers cannot absorb a
+  shape change; restore stays frontend-only through `save_*` commands.
+
+## Workflow
+
+- Start from the linked GitHub issue when one exists. Reference files and
+  section names in issues/commits, never line numbers (they drift).
+- Single-file trivial/docs edits: in-session. Multi-file or non-trivial
+  work (behavior, schema, IPC, storage): delegate units via `subagent`
+  with objective, files, relevant `SKILL.md` sections, and Gates in the
+  prompt. Subagents do not commit; the parent integrates and triages
+  disagreements (`SKILL.md`/Gates wins).
+- Reviews after Gates pass, tiered to the change surface:
+  - CSS/visual/copy only → 1 reviewer (UX/UI)
+  - Frontend logic → UX/UI + frontend developer
+  - Rust/IPC/storage, `fs`/CSP/serde, or sheet/print/export → full round,
+    up to five `general` reviewers: UX/UI designer (dialogs, focus, 44px
+    targets, status announcements), frontend developer, Rust/Tauri backend
+    developer, software architect (contract/scope, plan coherence),
+    end-user (landing/scope/print/paper path)
+  Parent may trim roles with a logged reason. Skip reviews for
+  docs-only/trivial changes.
+- Apply only `SKILL.md`/Gates-breaking must-fix items in the same commit;
+  log waived items. Stop after 1 round; a 2nd round only if a fix broke
+  Gates. Record `Reviewed YYYY-MM-DD: <agents>, <fixes applied/waived>`
+  under the spec's `### Shipped notes` (or the development-plan status log
+  when there is no spec section).
 
 ## Gates
 
 - `npm run build` (TypeScript strict + Vite) must pass.
-- `cargo test` in `src-tauri` (or `npm run test:rust` from the root) must
+- `npm run test:rust` from the root (or `cargo test` in `src-tauri`) must
   pass; the `tauri` crate needs the `webkit2gtk-4.1` system libraries to
-  compile even for pure model tests.
+  compile even for pure model tests (prerequisites in `README.md`).
+- Frontend-only iteration can run in a browser via `npm run dev` (the app
+  runs degraded without the Tauri backend).
 - Never widen the frontend `fs` capability or the CSP for a feature; use
   dialog-scoped access and export-only data flows instead.
 
+## Done checklist
+
+- Gates green; specs, `docs/status.md`, and the issue mapping updated in
+  the same commit as the change they describe.
+- Review note and waived items logged when a review round ran.
+- `git diff --staged` reviewed before committing.
+
 ## Commits
 
-- Conventional Commits with a scope: `feat(sheet): …`, `fix(export): …`,
-  `docs(plans): …`, `chore(ci): …`. One logical change per commit; stage
-  deliberately and confirm `git diff --staged` before committing.
+- Commit only when the user asks; otherwise leave changes uncommitted and
+  report the files touched.
+- Conventional Commits with a scope — types: `feat`, `fix`, `docs`,
+  `chore`; scopes: `plans`, `release`, `ci`, `sheet`, `print`, `export`,
+  `library`, `artists`, `setlists`, `backup`, `logo`, `workspace`,
+  `layout`. One logical change per commit.
+- Release version bumps touch `package.json`, `src-tauri/tauri.conf.json`,
+  and `src-tauri/Cargo.toml` together.
