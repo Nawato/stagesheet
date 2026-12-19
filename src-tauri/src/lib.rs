@@ -4,16 +4,17 @@
 //! why this lives in `lib.rs` rather than next to `main`.
 
 mod commands;
-mod error;
-mod models;
-mod storage;
 
-pub use error::AppError;
-pub use models::{
+// Core models/storage/error live in the Tauri-free `stagesheet-core` crate;
+// these keep the existing `crate::models::…` etc. paths working here.
+pub(crate) use stagesheet_core::{error, models, storage};
+
+pub use stagesheet_core::error::AppError;
+pub use stagesheet_core::models::{
     Artist, DEFAULT_LOGO_WIDTH_MM, LOGO_MAX_WIDTH_MM, LOGO_MIN_WIDTH_MM, LogoAlignment, LogoConfig,
     Setlist, SetlistItem, Song,
 };
-pub use storage::Storage;
+pub use stagesheet_core::storage::Storage;
 
 use tauri::Manager;
 
@@ -24,8 +25,12 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let storage = Storage::for_app(app.handle())?;
-            app.manage(storage);
+            let app_data_dir = app
+                .handle()
+                .path()
+                .app_data_dir()
+                .map_err(|_| AppError::AppDataDirUnavailable)?;
+            app.manage(Storage::new(app_data_dir.join("stagesheet")));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

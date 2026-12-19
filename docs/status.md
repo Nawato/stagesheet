@@ -259,6 +259,13 @@ commit as each change.
   webkit2gtk-4.1 packages, cached npm/Cargo downloads. No secrets, bundles,
   signing, or mobile builds. The job name stays `Frontend build + Rust tests`
   for the protected branch required-check compatibility.
+- Dependency-light core crate (#17): `models`/`storage`/`error` moved into
+  `src-tauri/crates/stagesheet-core` (serde/chrono/uuid/tokio/image only, no
+  Tauri); the app crate re-exports them, so IPC/model/serde behavior and the
+  `stagesheet_lib` public names are unchanged. `cargo test -p
+  stagesheet-core` runs without webkit2gtk/gtk/libsoup; bare `cargo test`
+  still covers both crates (workspace `default-members`), and CI runs a
+  separate GUI-free core-test job alongside the unchanged required check.
 - One-file backup/restore of artists, the whole song library, and every setlist
   as a versioned JSON envelope (`schema_version: 1`), from a Backup section on
   the landing card (Back up / Restore, same guards and per-record reporting —
@@ -420,7 +427,7 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
 - Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, undo
   design #11, S/M/L presets #12, propagation
   follow-ups #14, persistent logo retry #15,
-  dependency-light test crate #17, stale README backup docs #20, a11y
+  stale README backup docs #20, a11y
   conformance target #21, Dependabot #22. Waived Feature 27 items #19 are fixed
   in code with desktop QA pending (kept open until verified).
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,

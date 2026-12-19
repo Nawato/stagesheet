@@ -22,7 +22,6 @@ use std::path::{Path, PathBuf};
 use image::ImageFormat;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use tauri::{AppHandle, Manager};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -56,15 +55,6 @@ impl Storage {
             root,
             write_lock: Mutex::new(()),
         }
-    }
-
-    /// Creates storage rooted at `<app_data_dir>/stagesheet`.
-    pub fn for_app(app: &AppHandle) -> Result<Self, AppError> {
-        let app_data_dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|_| AppError::AppDataDirUnavailable)?;
-        Ok(Self::new(app_data_dir.join("stagesheet")))
     }
 
     pub fn root(&self) -> &Path {
