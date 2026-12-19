@@ -83,6 +83,13 @@
       </header>
 
       <p id="status" class="status" role="status" aria-live="polite"></p>
+      <p
+        id="status-alert"
+        class="sr-only"
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+      ></p>
 
       <main class="workspace">
         <aside class="pane library-pane" aria-labelledby="library-heading">
@@ -248,7 +255,14 @@
         <section class="pane editor-pane" aria-labelledby="editor-heading">
           <div class="pane-heading">
             <h2 id="editor-heading">Setlist editor</h2>
-            <span id="dirty-indicator" class="badge badge-warn" hidden>Unsaved changes</span>
+            <span
+              id="dirty-indicator"
+              class="badge badge-warn"
+              role="status"
+              aria-live="polite"
+              hidden
+              >Unsaved changes</span
+            >
           </div>
 
           <div class="setlist-meta">

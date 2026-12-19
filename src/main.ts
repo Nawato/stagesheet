@@ -299,6 +299,7 @@ let pendingLibraryEditorFocus: LibraryEditorFocusTarget | null = null;
 // ---------------------------------------------------------------------------
 
 const statusEl = byId<HTMLParagraphElement>("status");
+const statusAlertEl = byId<HTMLParagraphElement>("status-alert");
 
 const setlistArtistFilterSelect = byId<HTMLSelectElement>("setlist-artist-filter");
 const setlistSelect = byId<HTMLSelectElement>("setlist-select");
@@ -3362,6 +3363,7 @@ async function switchScope(next: string): Promise<void> {
   fitPreview();
 
   const scope = activeScopeArtist();
+  setStatus(`Switched to ${scope ? artistLabel(scope) : "Unfiled"} scope.`, "success");
   if (scope) void maybeOfferUnfiledAssignment(scope);
 }
 
@@ -9047,11 +9049,30 @@ function clearLogoPreview(): void {
 // Small helpers
 // ---------------------------------------------------------------------------
 
+/** Monotonic status generation; stale deferred announcements must not win. */
+let statusSeq = 0;
+
 function markDirty(): void {
+  const wasDirty = dirty;
   dirty = true;
   const persisted = current ? setlists.some((setlist) => setlist.id === current?.id) : false;
   dirtyIndicator.hidden = false;
   dirtyIndicator.textContent = persisted ? "Unsaved changes" : "Not saved yet";
+  if (wasDirty) return;
+  // Announce only the clean-to-dirty transition (renderMeta rewrites the same
+  // label on every render, which must stay silent). Unhiding a badge whose
+  // text is unchanged need not announce, so clear-then-set in a later task;
+  // the label is re-read then in case it flipped in between.
+  window.setTimeout(() => {
+    if (!dirty || dirtyIndicator.hidden) return;
+    const label = dirtyIndicator.textContent;
+    if (!label) return;
+    dirtyIndicator.textContent = "";
+    window.setTimeout(() => {
+      if (!dirty || dirtyIndicator.hidden) return;
+      dirtyIndicator.textContent = label;
+    }, 0);
+  }, 0);
 }
 
 function setStatus(
@@ -9065,19 +9086,42 @@ function setStatus(
     message = `${message} ${logoPreviewError}`;
     kind = "error";
   }
-  statusEl.textContent = message;
+  statusSeq += 1;
+  const seq = statusSeq;
+  const isError = kind === "error";
   statusEl.dataset.kind = kind;
+  // Errors mirror into the always-present assertive region; the visible copy
+  // is hidden from AT while it is an error so it is not announced twice.
+  // Info/success/warning stay on the polite visible region.
+  if (isError) {
+    statusEl.setAttribute("aria-hidden", "true");
+  } else {
+    statusEl.removeAttribute("aria-hidden");
+  }
 
   if (statusTimer !== undefined) {
     window.clearTimeout(statusTimer);
     statusTimer = undefined;
   }
 
+  // Clear-then-set in a later task so an identical repeated message is a
+  // fresh mutation screen readers re-announce (#45).
+  statusEl.textContent = "";
+  statusAlertEl.textContent = "";
+  window.setTimeout(() => {
+    if (seq !== statusSeq) return;
+    statusEl.textContent = message;
+    if (isError) statusAlertEl.textContent = message;
+  }, 0);
+
   // "warning" persists like "error": a duplicate-title warning must not
   // expire silently while it is the only copy (#31).
   if (kind !== "error" && kind !== "warning") {
     statusTimer = window.setTimeout(() => {
+      if (seq !== statusSeq) return;
       statusEl.textContent = "";
+      statusAlertEl.textContent = "";
+      statusTimer = undefined;
     }, timeoutMs);
   }
 }
