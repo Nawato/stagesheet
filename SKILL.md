@@ -177,6 +177,13 @@ Serde notes:
   failure aborts leaving the source current. Success selects the clean copy
   (stays in scope via the copied artist). No sheet/layout change.
 
+- **Paste bulk add (#23)**: titles-only paste in the library pane (one title
+  per line) with a new/already-in-scope preview before writing; writes go
+  through the existing `save_song` payload (active scope artist, never
+  `allowUnfiled`), per-title failures continue and report, and the batch is
+  exclusive (library actions and scope switches refuse while `pasteBusy`).
+  Unfiled scope refuses with a reason (no artist picker in v1). No model/IPC
+  change.
 - **Opt-in song propagation (Feature 28)**: the library is canonical;
   setlist items are gig snapshots (capo, shortened version, key may diverge
   on purpose) — no silent sync, global/per-song toggle, or "don't ask

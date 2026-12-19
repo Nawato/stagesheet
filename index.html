@@ -165,6 +165,49 @@
             </div>
             <button class="btn" type="submit">Add song</button>
           </form>
+
+          <form id="paste-form" class="song-form" novalidate>
+            <h3>Paste titles</h3>
+            <p id="paste-hint" class="paste-hint">
+              One title per line. Titles are added under the active artist; titles already in
+              this scope are skipped.
+            </p>
+            <div class="field">
+              <label for="paste-titles">Titles</label>
+              <textarea
+                id="paste-titles"
+                rows="6"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="paste-hint"
+              ></textarea>
+            </div>
+            <button id="paste-review-button" class="btn" type="submit">Review titles</button>
+            <div
+              id="paste-preview"
+              class="paste-preview"
+              role="group"
+              tabindex="-1"
+              aria-labelledby="paste-summary"
+              hidden
+            >
+              <p id="paste-summary" class="paste-summary"></p>
+              <div id="paste-new-wrap" hidden>
+                <h4 class="paste-group-label">New</h4>
+                <ul id="paste-new-list" class="paste-list"></ul>
+              </div>
+              <div id="paste-existing-wrap" hidden>
+                <h4 class="paste-group-label">Already here</h4>
+                <ul id="paste-existing-list" class="paste-list"></ul>
+              </div>
+              <div class="paste-actions">
+                <button id="paste-confirm-button" class="btn btn-primary" type="button">
+                  Add titles
+                </button>
+                <button id="paste-cancel-button" class="btn" type="button">Cancel</button>
+              </div>
+            </div>
+          </form>
         </aside>
 
         <section class="pane editor-pane" aria-labelledby="editor-heading">

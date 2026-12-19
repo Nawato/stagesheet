@@ -76,7 +76,8 @@ input:not([type]),
 input[type="search"],
 input[type="number"],
 input[type="date"],
-select {
+select,
+textarea {
   width: 100%;
   min-height: var(--tap);
   padding: 9px 12px;
@@ -90,8 +91,14 @@ input:not([type]):hover,
 input[type="search"]:hover,
 input[type="number"]:hover,
 input[type="date"]:hover,
-select:hover {
+select:hover,
+textarea:hover {
   border-color: var(--line-strong);
+}
+
+/* Paste-to-library textarea: text-input chrome, vertical resize only. */
+textarea {
+  resize: vertical;
 }
 
 input[type="range"] {
@@ -609,6 +616,59 @@ input[type="file"]::file-selector-button {
 
 .song-form .btn {
   align-self: flex-start;
+}
+
+.paste-hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.paste-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-tint);
+}
+
+.paste-preview[hidden] {
+  display: none;
+}
+
+.paste-summary {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.paste-group-label {
+  margin: 0 0 4px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.paste-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.paste-list li {
+  overflow-wrap: anywhere;
+}
+
+.paste-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* -------------------------------------------------------------------------

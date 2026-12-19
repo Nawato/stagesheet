@@ -116,6 +116,12 @@ let landingShowCreate = false;
 let libraryEditor: LibraryEditorState | null = null;
 /** True while the Add-to-library request is in flight. */
 let addingSong = false;
+/** True while a paste-to-library batch save is in flight. */
+let pasteBusy = false;
+/** New-title count of the preview currently shown (0 when none). */
+let pasteNewCount = 0;
+/** Pasted lines awaiting preview confirmation, filed under the reviewed scope. */
+let pendingPaste: PasteReview | null = null;
 /** Library writes (add/edit/duplicate/delete/artist reference cleanup) in flight. */
 let libraryWritesInFlight = 0;
 /** True while a backup/restore owns the library snapshot. */
@@ -301,6 +307,17 @@ const newSongBpm = byId<HTMLInputElement>("new-song-bpm");
 const newSongDuration = byId<HTMLInputElement>("new-song-duration");
 const newSongNotes = byId<HTMLInputElement>("new-song-notes");
 const addSongButton = songForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+const pasteForm = byId<HTMLFormElement>("paste-form");
+const pasteTitles = byId<HTMLTextAreaElement>("paste-titles");
+const pasteReviewButton = byId<HTMLButtonElement>("paste-review-button");
+const pastePreview = byId<HTMLDivElement>("paste-preview");
+const pasteSummary = byId<HTMLParagraphElement>("paste-summary");
+const pasteNewWrap = byId<HTMLDivElement>("paste-new-wrap");
+const pasteNewList = byId<HTMLUListElement>("paste-new-list");
+const pasteExistingWrap = byId<HTMLDivElement>("paste-existing-wrap");
+const pasteExistingList = byId<HTMLUListElement>("paste-existing-list");
+const pasteConfirmButton = byId<HTMLButtonElement>("paste-confirm-button");
+const pasteCancelButton = byId<HTMLButtonElement>("paste-cancel-button");
 
 const titleInput = byId<HTMLInputElement>("setlist-title");
 const venueInput = byId<HTMLInputElement>("setlist-venue");
@@ -436,6 +453,11 @@ function bindEvents(): void {
     }
     const value = setlistArtistFilterSelect.value;
     if (value === LANDING_PICKER_VALUE) {
+      if (pasteBusy) {
+        setStatus("Scope switch blocked — paste in progress. Wait for it to finish.", "error");
+        renderScopePicker();
+        return;
+      }
       // Reopen the landing page without leaving the scope.
       landingVisible = true;
       landingShowCreate = false;
@@ -503,6 +525,25 @@ function bindEvents(): void {
   });
   songForm.addEventListener("submit", (event) => {
     void handleSongSubmit(event);
+  });
+  pasteForm.addEventListener("submit", (event) => {
+    reviewPasteTitles(event);
+  });
+  pasteConfirmButton.addEventListener("click", () => {
+    void confirmPasteTitles();
+  });
+  pasteCancelButton.addEventListener("click", cancelPasteReview);
+  pasteTitles.addEventListener("input", () => {
+    // Editing the pasted text invalidates the reviewed classification.
+    if (pasteBusy || !pendingPaste) return;
+    hidePastePreview();
+    setStatus("Paste preview cleared — review the edited titles again.", "info");
+  });
+  pasteForm.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && pendingPaste && !pasteBusy) {
+      event.preventDefault();
+      cancelPasteReview();
+    }
   });
   landingOverlay.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && activeArtistId !== null) {
@@ -1585,6 +1626,10 @@ function blockLibraryActionWhileBusy(): boolean {
     setStatus("Backup in progress — wait for it to finish.", "info");
     return true;
   }
+  if (pasteBusy) {
+    setStatus("Paste titles in progress — wait for it to finish.", "info");
+    return true;
+  }
   return false;
 }
 
@@ -2403,13 +2448,16 @@ function unfiledSaveGuidance(action: "backing up" | "printing" | "duplicating"):
 /**
  * True while leaving the page could lose work: a dirty setlist, a pending
  * propagation choice or accepted write, an open library song draft, an open
- * landing artist draft, or a typed-but-uncreated landing artist. `beforeunload`
+ * landing artist draft, a typed-but-uncreated landing artist, or pasted titles
+ * not yet added (including a preview awaiting confirmation). `beforeunload`
  * covers all of them, not just the setlist.
  */
 function hasUnsavedWork(): boolean {
   if (dirty) return true;
   if (choiceDialogOpen) return true;
   if (propagationBusy) return true;
+  if (pendingPaste) return true;
+  if (pasteTitles.value.trim()) return true;
   // A retained old artist image awaiting an Edit-time Keep/Follow retry.
   if (pendingArtistLogoPins.size > 0) return true;
   if (libraryEditor) return true;
@@ -2571,6 +2619,11 @@ async function switchScope(next: string): Promise<void> {
     renderScopePicker();
     return;
   }
+  if (pasteBusy) {
+    setStatus("Scope switch blocked — paste in progress. Wait for it to finish.", "error");
+    renderScopePicker();
+    return;
+  }
   if (captureGuard()) {
     renderScopePicker();
     return;
@@ -2587,6 +2640,7 @@ async function switchScope(next: string): Promise<void> {
   pendingLogoRemovals.clear();
   clearLogoPreview();
   activeArtistId = next;
+  hidePastePreview();
   landingVisible = false;
   const inScope = setlists.filter((setlist) => setlistInScope(setlist));
   current = inScope[0] ? cloneSetlist(inScope[0]) : blankDraftForScope();
@@ -3040,7 +3094,7 @@ function buildLibraryRow(song: Song): HTMLLIElement {
     void deleteLibrarySong(song);
   });
 
-  if (restoring || backingUp || artistDeleting) {
+  if (restoring || backingUp || artistDeleting || pasteBusy) {
     addButton.disabled = true;
     copyButton.disabled = true;
     editButton.disabled = true;
@@ -3952,9 +4006,9 @@ async function handleSongSubmit(event: SubmitEvent): Promise<void> {
   }
 }
 
-/** Locks the Add-to-library submit during an Add request, backup, or restore. */
+/** Locks the Add-to-library submit during an Add request, backup, restore, or paste batch. */
 function syncAddSongControls(): void {
-  const locked = addingSong || restoring || backingUp;
+  const locked = addingSong || restoring || backingUp || pasteBusy;
   // Only an actual Add request keeps the editable form semantically busy.
   songForm.setAttribute("aria-busy", String(addingSong));
   if (addSongButton) {
@@ -3971,6 +4025,361 @@ function addFormOwnsFocus(): boolean {
     return !libraryEditor;
   }
   return active !== null && songForm.contains(active);
+}
+
+/** Pasted lines under review, with the artist scope they were reviewed under. */
+interface PasteReview {
+  artistId: string;
+  lines: string[];
+  /** New titles as classified at review time, for divergence reporting. */
+  reviewNewTitles: string[];
+}
+
+/** Preview classification of pasted lines against the active scope. */
+interface PasteClassification {
+  newTitles: string[];
+  existingTitles: string[];
+  blankCount: number;
+}
+
+/** Split the paste textarea into lines; a trailing newline adds no blank line. */
+function pasteLines(): string[] {
+  const value = pasteTitles.value;
+  const lines = value.split(/\r\n|\r|\n/);
+  if (value.endsWith("\n") || value.endsWith("\r")) lines.pop();
+  return lines;
+}
+
+/**
+ * Classifies pasted lines against the scoped library cache: trimmed,
+ * case-insensitive title matches are existing, blank lines are ignored, and a
+ * repeated new title counts as existing after its first occurrence.
+ */
+function classifyPasteTitles(lines: readonly string[]): PasteClassification {
+  const seen = new Set(
+    songs
+      .filter((song) => songInScope(song))
+      .map((song) => song.title.trim().toLocaleLowerCase()),
+  );
+  const newTitles: string[] = [];
+  const existingTitles: string[] = [];
+  let blankCount = 0;
+  for (const line of lines) {
+    const title = line.trim();
+    if (!title) {
+      blankCount += 1;
+      continue;
+    }
+    const key = title.toLocaleLowerCase();
+    if (seen.has(key)) {
+      existingTitles.push(title);
+      continue;
+    }
+    seen.add(key);
+    newTitles.push(title);
+  }
+  return { newTitles, existingTitles, blankCount };
+}
+
+/** Paste refuses while a library write or an artist write is in flight. */
+function pasteWriteBlock(): string | null {
+  if (artistBusy) {
+    return "Wait for the current artist request to finish before pasting titles.";
+  }
+  return libraryWriteGuard("pasting titles");
+}
+
+/** True while the paste form owns focus (mirrors `addFormOwnsFocus`). */
+function pasteFormOwnsFocus(): boolean {
+  const active = document.activeElement;
+  if (isPageFocusLost()) {
+    // With an inline draft open, body focus usually means the editor was
+    // rendered, not that the paste form owns the caret.
+    return !libraryEditor;
+  }
+  return active !== null && pasteForm.contains(active);
+}
+
+/** Shows the classification for one review and moves focus into the preview. */
+function renderPastePreview(classification: PasteClassification, scope: Artist): void {
+  const parts = [
+    `${classification.newTitles.length} new`,
+    `${classification.existingTitles.length} already in ${artistLabel(scope)}`,
+  ];
+  if (classification.blankCount > 0) {
+    parts.push(
+      `${classification.blankCount} blank ${classification.blankCount === 1 ? "line" : "lines"} ignored`,
+    );
+  }
+  pasteSummary.textContent = `${parts.join(" · ")}.`;
+
+  pasteNewWrap.hidden = classification.newTitles.length === 0;
+  pasteNewList.replaceChildren(
+    ...classification.newTitles.map((title) => el("li", undefined, title)),
+  );
+  pasteExistingWrap.hidden = classification.existingTitles.length === 0;
+  pasteExistingList.replaceChildren(
+    ...classification.existingTitles.map((title) => el("li", undefined, title)),
+  );
+
+  const newCount = classification.newTitles.length;
+  pasteNewCount = newCount;
+  // With nothing new, Cancel is the only action.
+  pasteConfirmButton.hidden = newCount === 0;
+  pasteConfirmButton.disabled = newCount === 0;
+  pasteConfirmButton.textContent = `Add ${newCount} ${newCount === 1 ? "song" : "songs"}`;
+
+  pastePreview.hidden = false;
+  setStatus(pasteSummary.textContent ?? "", "info");
+  pastePreview.focus();
+}
+
+/** Drops the pending review; the pasted text stays for editing or re-review. */
+function hidePastePreview(): void {
+  pendingPaste = null;
+  pasteNewCount = 0;
+  pastePreview.hidden = true;
+}
+
+function cancelPasteReview(): void {
+  if (pasteBusy) {
+    setStatus("Paste in progress — wait for it to finish.", "info");
+    return;
+  }
+  hidePastePreview();
+  pasteTitles.focus();
+}
+
+/** Validates the paste and shows its classification; nothing saves yet. */
+function reviewPasteTitles(event: SubmitEvent): void {
+  event.preventDefault();
+  if (pasteBusy) return;
+  if (blockLibraryActionWhileBusy()) return;
+  const block = pasteWriteBlock();
+  if (block) {
+    setStatus(`Paste blocked — ${block}`, "error");
+    return;
+  }
+  if (!ensureBackend()) return;
+
+  const scope = activeScopeArtist();
+  if (!scope) {
+    setStatus(
+      "Paste blocked — pick an artist scope first. New songs are filed under the active artist.",
+      "error",
+    );
+    setlistArtistFilterSelect.focus();
+    return;
+  }
+
+  const lines = pasteLines();
+  const classification = classifyPasteTitles(lines);
+  if (classification.newTitles.length === 0 && classification.existingTitles.length === 0) {
+    setStatus("No titles to add — paste one title per line.", "error");
+    pasteTitles.focus();
+    return;
+  }
+
+  pendingPaste = { artistId: scope.id, lines, reviewNewTitles: classification.newTitles };
+  renderPastePreview(classification, scope);
+}
+
+/**
+ * Locks the paste inputs during a batch save. Confirm/Cancel stay enabled
+ * (their handlers refuse with a status): disabling the focused Confirm would
+ * drop focus to `<body>` for the whole batch. The 0-new preview state keeps
+ * its disabled Confirm instead of being overridden here.
+ */
+function syncPasteControls(): void {
+  pasteForm.setAttribute("aria-busy", String(pasteBusy));
+  pasteTitles.disabled = pasteBusy;
+  pasteReviewButton.disabled = pasteBusy;
+  pasteConfirmButton.disabled = !pasteBusy && pasteNewCount === 0;
+}
+
+/**
+ * Saves every still-new reviewed title through the single-Add `saveSong`
+ * path, filed under the reviewed scope artist. Existing titles are skipped,
+ * and one failed save never aborts the remaining titles.
+ */
+async function confirmPasteTitles(): Promise<void> {
+  if (pasteBusy) {
+    setStatus("Paste in progress — wait for it to finish.", "info");
+    return;
+  }
+  if (!pendingPaste) return;
+  const reviewedPaste = pendingPaste;
+  if (blockLibraryActionWhileBusy()) return;
+  const block = pasteWriteBlock();
+  if (block) {
+    setStatus(`Paste blocked — ${block}`, "error");
+    return;
+  }
+  if (!ensureBackend()) return;
+
+  const scope = activeScopeArtist();
+  if (!scope || scope.id !== reviewedPaste.artistId) {
+    hidePastePreview();
+    setStatus("Paste blocked — the artist scope changed. Review the titles again.", "error");
+    pasteTitles.focus();
+    return;
+  }
+
+  // Re-classify at confirm: a title added singly since the review is existing
+  // now, and one deleted since the review flips back to new.
+  const { newTitles, existingTitles } = classifyPasteTitles(reviewedPaste.lines);
+  const previewChanged =
+    newTitles.length !== reviewedPaste.reviewNewTitles.length ||
+    newTitles.some((title) => !reviewedPaste.reviewNewTitles.includes(title));
+  if (newTitles.length === 0) {
+    hidePastePreview();
+    setStatus(
+      `Nothing new to add — ${existingTitles.length} already in the library.`,
+      "info",
+    );
+    pasteTitles.focus();
+    return;
+  }
+
+  const pasteOwnedFocus = pasteForm.contains(document.activeElement);
+  const added: string[] = [];
+  const failures: Array<{ title: string; error: string }> = [];
+  let editorFocus: LibraryEditorFocusTarget | null = null;
+  let restorePasteFocus = false;
+  pasteBusy = true;
+  libraryWritesInFlight += 1;
+  syncPasteControls();
+  syncAddSongControls();
+  try {
+    // Rebuild rows so their actions render disabled for the whole batch.
+    renderLibrary();
+    pasteConfirmButton.textContent = `Adding ${newTitles.length} titles…`;
+    setStatus(`Adding ${newTitles.length} titles…`);
+    for (const title of newTitles) {
+      const song: Song = {
+        id: newId(),
+        title,
+        artist: scope.name.trim() || null,
+        artist_id: scope.id,
+        bpm: null,
+        key: null,
+        tuning: null,
+        duration_secs: null,
+        notes: null,
+      };
+      try {
+        const saved = await api.saveSong(song);
+        songs.push(saved);
+        added.push(saved.title);
+      } catch (error) {
+        failures.push({ title, error: describeError(error) });
+      }
+    }
+
+    // Capture focus ownership before sort/render (handleSongSubmit
+    // precedence): an inline editor, if one somehow holds focus, wins; only
+    // the paste form's own focus or a lost caret restores to the textarea.
+    pendingLibraryEditorFocus = null;
+    const directEditorFocus = captureLibraryEditorFocus();
+    editorFocus =
+      directEditorFocus ?? (isPageFocusLost() ? libraryEditor?.focusMemory ?? null : null);
+    restorePasteFocus =
+      pasteFormOwnsFocus() || (pasteOwnedFocus && isPageFocusLost() && !editorFocus);
+
+    let refreshFailed = false;
+    let refreshError = "";
+    try {
+      if (added.length > 0) {
+        sortSongsByTitle();
+        renderLanding();
+        renderLibrary();
+      }
+    } catch (error) {
+      refreshFailed = true;
+      refreshError = describeError(error);
+    }
+    hidePastePreview();
+    if (failures.length === 0 && !refreshFailed) pasteTitles.value = "";
+
+    // Split the skipped lines: pre-existing titles vs repeats of a new title
+    // in the same paste (a repeat of a failed title was not added either).
+    const attemptedKeys = new Set(newTitles.map((title) => title.toLocaleLowerCase()));
+    const failedKeys = new Set(failures.map((failure) => failure.title.toLocaleLowerCase()));
+    let repeatCount = 0;
+    let failedRepeatCount = 0;
+    for (const title of existingTitles) {
+      const key = title.toLocaleLowerCase();
+      if (!attemptedKeys.has(key)) continue;
+      repeatCount += 1;
+      if (failedKeys.has(key)) failedRepeatCount += 1;
+    }
+    const preExistingCount = existingTitles.length - repeatCount;
+    const addedRepeatCount = repeatCount - failedRepeatCount;
+    const notes: string[] = [];
+    if (preExistingCount > 0) {
+      notes.push(`Skipped ${preExistingCount} already in the library.`);
+    }
+    if (addedRepeatCount > 0) {
+      notes.push(
+        `Skipped ${addedRepeatCount} repeated ${addedRepeatCount === 1 ? "title" : "titles"}.`,
+      );
+    }
+    if (failedRepeatCount > 0) {
+      notes.push(
+        `${failedRepeatCount} repeated ${failedRepeatCount === 1 ? "title" : "titles"} of failed saves ${failedRepeatCount === 1 ? "was" : "were"} not added.`,
+      );
+    }
+    if (previewChanged) notes.push("The list changed since the preview.");
+    const notesText = notes.length > 0 ? ` ${notes.join(" ")}` : "";
+
+    if (refreshFailed) {
+      setStatus(
+        `Added ${added.length} ${added.length === 1 ? "song" : "songs"} under ${artistLabel(scope)}, but the library could not be refreshed: ${refreshError}. Review the titles again to check what was added.${notesText}`,
+        "error",
+      );
+    } else if (failures.length === 0) {
+      setStatus(
+        `Added ${added.length} ${added.length === 1 ? "song" : "songs"} under ${artistLabel(scope)}.${notesText}`,
+        "success",
+        10000,
+      );
+    } else {
+      const details = failures
+        .map((failure) => `“${failure.title}” failed: ${failure.error}.`)
+        .join(" ");
+      setStatus(
+        added.length === 0
+          ? `Could not add any titles. ${details}${notesText}`
+          : `Added ${added.length} of ${newTitles.length} titles. ${details}${notesText}`,
+        "error",
+      );
+    }
+  } catch (error) {
+    // Last-resort guard for the batch/render path outside the per-title
+    // catches; the cache only holds confirmed saves, so re-review is safe.
+    setStatus(
+      `Adding titles failed: ${describeError(error)}. Review the titles again before retrying.`,
+      "error",
+    );
+  } finally {
+    pasteBusy = false;
+    libraryWritesInFlight -= 1;
+    syncPasteControls();
+    syncAddSongControls();
+    if (pendingPaste && !pastePreview.hidden) {
+      pasteConfirmButton.textContent = `Add ${pasteNewCount} ${pasteNewCount === 1 ? "song" : "songs"}`;
+    }
+    try {
+      renderLibrary();
+    } catch {
+      // A refresh failure was already reported above; the next render recovers.
+    }
+  }
+  if (editorFocus && !restoreLibraryEditorFocus(editorFocus)) {
+    pendingLibraryEditorFocus = editorFocus;
+  } else if (!editorFocus && restorePasteFocus) {
+    pasteTitles.focus();
+  }
 }
 
 function libraryEditorId(songId: string): string {
@@ -5963,6 +6372,10 @@ async function enterScope(id: string): Promise<void> {
     );
     return;
   }
+  if (pasteBusy) {
+    setStatus("Scope switch blocked — paste in progress. Wait for it to finish.", "error");
+    return;
+  }
   if (captureGuard()) return;
   if (dirty && !confirmDiscard()) return;
 
@@ -5972,6 +6385,7 @@ async function enterScope(id: string): Promise<void> {
   landingShowCreate = false;
   landingVisible = false;
   activeArtistId = id;
+  hidePastePreview();
 
   pendingLogoRemovals.clear();
   clearLogoPreview();
