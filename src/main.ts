@@ -4126,6 +4126,13 @@ function buildSongItem(song: Song, index: number, songNumber: number): HTMLLIEle
   });
 
   const artistField = textField("Artist", song.artist ?? "", "Artist");
+  artistField.element.append(
+    el(
+      "span",
+      "item-field-hint",
+      "Not printed on the sheet — put on-paper notes in Comment.",
+    ),
+  );
   artistField.input.addEventListener("input", () => {
     if (captureGuard()) return;
     song.artist = trimmedOrNull(artistField.input.value);

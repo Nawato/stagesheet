@@ -523,7 +523,11 @@ model fields are snake_case.
   song cell is the title plus, when `show_comment` is on, the song comment
   (blank comment emits no element). **The sheet never prints an artist
   name**; `Song.artist` / `artist_id` stay library/editor data and never
-  enter sheet markup. Break rows render `[label] · [duration] · [comment]`
+  enter sheet markup. The setlist item editor's Artist field carries the
+  visible hint `Not printed on the sheet — put on-paper notes in Comment.`
+  (`.item-field-hint`); legacy mixed-artist attribution stays editor-only
+  (item labels plus the summary mismatch count) with no sheet change.
+  Break rows render `[label] · [duration] · [comment]`
   in one full-width dashed cell: duration always shown, label (default
   `Break`, bold/uppercase) and comment gated by `show_comment`; no separate
   label toggle. Text lookups live in `songCommentText` / `breakLabelText` /

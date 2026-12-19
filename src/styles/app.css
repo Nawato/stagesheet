@@ -993,6 +993,13 @@ input[type="file"]::file-selector-button {
   text-transform: uppercase;
 }
 
+.item-field-hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .item-field input {
   min-height: var(--tap);
   padding: 7px 9px;

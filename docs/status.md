@@ -152,6 +152,11 @@ commit as each change.
   print (the sheet never prints an artist name — the line was redundant in an
   artist-scoped workspace); the Duration column can be hidden, while break
   durations always render.
+- Printed sheet artist rule (Feature 31 + hint #18): the sheet never prints a
+  per-song artist name (data stays on library/item snapshots); the item
+  editor's Artist field carries the visible hint `Not printed on the sheet —
+  put on-paper notes in Comment.` and legacy mixed-artist attribution remains
+  editor-only (item labels + summary mismatch count). No sheet markup change.
 - Validation hardening on save: break length `0..=36000` seconds (the old
   600-minute cap, entered as `mm:ss`), break label ≤ 24 chars, and song/break
   comments ≤ 140 chars (after trim). Break durations render as `11 sec`,
@@ -358,9 +363,8 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
 - Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, frontend
   test harness #10, undo design #11, S/M/L presets #12, moving songs between
   artists #13, propagation follow-ups #14, persistent logo retry #15,
-  dependency-light test crate #17, Feature 31 hint #18, waived
-  Feature 27 items #19, stale README backup docs #20, a11y conformance target
-  #21, Dependabot #22.
+  dependency-light test crate #17, waived Feature 27 items #19, stale README
+  backup docs #20, a11y conformance target #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #28 capo field, #29
   reverse lookup, #30 date-grouped picker, #31 duplicate-title warning, and

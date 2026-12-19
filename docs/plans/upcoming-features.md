@@ -2528,6 +2528,32 @@ Waived/deferred minors: corrupt-store recovery UX is pre-existing/out of scope
 propagate (documented); newly created ancestor directory entries are not
 separately fsynced.
 
+## Print-inert Artist hint in the item editor (issue #18) — Done
+
+The setlist item editor's Artist field gets a visible hint:
+`Not printed on the sheet — put on-paper notes in Comment.` (12px muted
+`.item-field-hint` inside the existing labeled field; input keeps its 44px
+target and the hint is read with the field's label). Legacy mixed-artist
+attribution stays editor-only — the item editor labels and the summary's
+non-matching count remain the only place an item's artist appears — with no
+sheet markup, print, export, or data/model/IPC change. Manual desktop QA
+pending (hint wraps cleanly in the half-width item grid at narrow widths).
+
+### Shipped notes
+
+`buildSongItem()` appends the `.item-field-hint` span inside the Artist
+field; `.item-field-hint` reuses the existing 12px muted hint style. No
+model/sheet/exporter changes; `SKILL.md` and `docs/status.md` record the
+editor-only mixed-artist attribution decision.
+
+Reviewed 2026-12-19: UX/UI designer (single reviewer — CSS/copy-only change);
+approved. Waived/deferred minors: the hint sits inside the label so the input
+accessible name includes it (matches existing field pattern; wrapping it in a
+div for `aria-describedby` adds structure for no new info); “put on-paper
+notes in Comment” depends on the Comment toggle being on (default on, matches
+issue wording); narrow-grid wrapping to ~3 lines is safe and awaits desktop
+visual QA.
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`
