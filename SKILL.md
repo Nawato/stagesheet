@@ -178,6 +178,25 @@ Serde notes:
   case-insensitively over stored titles. A dirty editor saves first; save
   failure aborts leaving the source current. Success selects the clean copy
   (stays in scope via the copied artist). No sheet/layout change.
+- **Split setlist (issue #3)** is the sibling frontend-only helper:
+  `#split-setlist` beside Duplicate opens a boundary dialog
+  (`aria-haspopup="dialog"`) labelled by item identity (`After song N:
+  “Title”` / `After break: Label`) with keep/move counts; a break at the
+  boundary stays with the first half. The dialog reads the draft first so
+  Cancel/Escape never saves; after a choice a dirty editor saves first (failed
+  save aborts) and a setlist with no live artist refuses before the dialog
+  with a `File under…` status. The original keeps the first half and stays
+  current/clean; the new second half gets a fresh UUID/timestamps, the same
+  copied metadata as Duplication (logo file shared, never copied), and titles
+  follow `X` → `X (split)` → `X (split 2)` with the same suffix stripping/
+  case-insensitive uniqueness. The second half is saved first and removed
+  best-effort if saving the shortened original fails (cleanup success reports
+  `No split changes were saved`; cleanup failure adds the saved orphan to the
+  cache/picker immediately and tells the user to find it in its artist’s
+  setlist picker and delete it). No model/IPC/schema change; shared logo
+  deletion safety and
+  the propagation/export locks apply (Split is disabled/refused like
+  Duplicate).
 
 - **Date-grouped setlist picker (#30)**: the header `#setlist-select` stays a
   native select, grouped by month with localized labels and chronological

@@ -307,8 +307,8 @@ time.
 
 1. Title helper + duplicate flow + selection/status.
 2. QA + this file status + commit.
-3. Remaining overflow slice stays open: split-setlist (move second half to a
-  new setlist) as the alternative to multi-page mode.
+3. The split-setlist helper (move second half to a new setlist) shipped later
+   as issue #3 as the alternative to multi-page mode.
 
 ## Feature 14: Artist records with logos — Done
 
@@ -2655,6 +2655,55 @@ error-kind statuses prioritize their own error over a concurrent logo warning
 “Opening…” announcement during the short local logo read (desktop QA item);
 desktop QA pending so #19 stays open.
 
+## Split setlist helper (issue #3) — Done (desktop QA pending)
+
+**Split** sits beside Duplicate in the header action group and opens the shared
+boundary dialog (`aria-haspopup="dialog"`): one option per boundary labelled
+by item identity (`After song N: “Title”` / `After break: Label`) with a
+`Keep first N · move M` meta line, matching the editor's song numbering.
+Choosing a boundary leaves the items up to it (including a break at the
+boundary) in the original and moves the tail to a new setlist. The dialog
+reads the draft first so Cancel/Escape never saves it; after a choice a dirty
+editor saves first like Duplicate (failed save aborts with the usual unfiled
+guidance). A setlist with no live artist refuses before the dialog with a
+persistent `File under…` status (saves require an artist).
+
+The original keeps its id/title and all other metadata, only replacing its
+items with the first half (`updated_at` refreshed), and stays current/clean
+after success. The new half gets a fresh UUID/timestamps, the same copied
+metadata as Duplication (venue, date, shared logo file name, sheet options,
+page mode, target runtime, artist id), and titles follow `X` → `X (split)` →
+`X (split 2)` using the same suffix stripping and trimmed/case-insensitive
+uniqueness as Duplicate. Writes go through normal `save_setlist`: the new half
+is saved first, then the shortened original; if the original save fails the
+new half is deleted best-effort. A clean rollback reports `No split changes
+were saved`; if cleanup fails the saved half is added to the cache/picker
+immediately and the error names it and tells the user to find it in its
+artist’s setlist picker and delete it.
+Shared-logo deletion safety is the backend's existing
+reference check. No model, storage, IPC, schema, or backup change; Split
+shares Duplicate's propagation/export lock disabling and block-propagation
+guard. Desktop QA pending (boundary breaks, several split points, repeated
+splits/title suffixes, unfiled refusal, delete either half, backup round
+trip).
+
+### Shipped notes
+
+`splitCurrent()`, `buildSplitBoundaries()`, and `splitSetlistTitle()` live in
+`main.ts`; the header Split button sits beside Duplicate and shares the shared
+list dialog. Boundary options match the editor's song numbering/break labels
+and show keep/move counts; the dialog reads the draft before any save so
+Cancel persists nothing. Rollback adds a cleanup-failed orphan to the cache
+and names its artist picker so it is reachable immediately.
+
+Reviewed 2026-12-19: UX/UI designer, frontend developer; fixed dialog focus
+restore, item-identity boundary labels, draft-first dialog (no Cancel save),
+actionable rollback/orphan copy, persistent no-artist refusal, aria, and
+docs/roadmap/status coherence; re-reviews approved. Waived/deferred minor: the
+six-button header action row can wrap at the 1241px minimum with long scope
+select values (flex-wrap prevents overflow); desktop manual QA pending so #3
+stays open.
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`
@@ -2668,9 +2717,8 @@ desktop QA pending so #19 stays open.
   cross-engine checks remain in Phase 6.
 - **P0 — Overflow tooling for the single-A4 cap**: Feature 5 shipped
   (multi-page mode + sub-70% legibility nudge). Feature 13 shipped setlist
-  duplication as a preset base; the remaining slice stays open: a
-  split-setlist helper (move second half to a new setlist) as an alternative to
-  multi-page.
+  duplication as a preset base, and issue #3 shipped the split-setlist helper
+  (move second half to a new setlist) as an alternative to multi-page.
 - **P1 — Library/setlist tooling**: Features 12 (edit library songs), 13
   (duplicate setlist as preset base), 14 (artist records + logos), 15 (library
   artist filter), 16 (setlist artist + per-artist picker + lock), 17 (break
@@ -2686,7 +2734,7 @@ desktop QA pending so #19 stays open.
   incl. restore-before-scope — Done), Feature 25 (v0.3.0 review hardening:
   export/scope locks, alignment binding, dangling-id resolver, unfiled
   guidance, backend small items — Done), and Feature 26 (UI polish + language
-  pass — Done). The split-setlist helper stays open behind these.
+  pass — Done). The split-setlist helper shipped later as issue #3.
 - **P1 — v0.3.2 slice (Done; desktop QA pending)**: Feature 27 (artist-creation logo
   reaches the setlist — bugfix, rebased onto 29 — Done, desktop QA pending),
   Feature 28 (opt-in
@@ -2695,8 +2743,8 @@ desktop QA pending so #19 stays open.
   (per-setlist logo size — artist keeps the image, geometry lives on the
   setlist — Done), and Feature 30 (artist-logo propagation offer with
   Keep-vs-follow + Reset to artist logo; setlist side stays silent-local —
-  Done (desktop QA pending)). The
-  split-setlist helper stays open behind these.
+  Done (desktop QA pending)). The split-setlist helper shipped later as
+  issue #3.
 - **P1 — v0.3.3 follow-up**: Feature 31 (printed sheet drops the per-song
   artist line — the sheet intentionally prints no artist name) — Done.
 - **P1 — Backup/restore**: Done (Feature 7). One versioned JSON envelope for

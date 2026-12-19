@@ -100,6 +100,19 @@ commit as each change.
   never-persisted drafts; `enterScope()` waits for the first logo under an
   `enteringScope` busy lock before hiding the landing overlay, avoiding the
   create→enter placeholder frame. Desktop QA pending.
+- Split setlist (#3, desktop QA pending): the **Split** header button beside
+  Duplicate opens a boundary dialog (`aria-haspopup="dialog"`) labelled by
+  item identity (`After song N: “Title”` / `After break: Label`) with
+  keep/move counts, reading the draft first so Cancel never saves. Choosing a
+  boundary splits into two persisted records via `save_setlist`: original
+  keeps the first half (boundary breaks stay with it) and stays current/clean,
+  new second half gets a fresh id/timestamps, copied metadata/shared logo file,
+  and `X (split)` / `X (split 2)` titles with suffix stripping. A dirty editor
+  saves after the choice (failed save aborts guidance); no-artist setlists
+  refuse before the dialog with a `File under…` status; second half is saved
+  first and removed best-effort if shortening the original fails (clean status
+  or named orphan). Split shares propagation/export lock disabling. No
+  model/IPC/schema change; desktop QA pending.
 - Move songs between artists (#13): the inline library editor's Artist
   dropdown works in artist scopes too (all live artists, no `No artist`/legacy
   keep-text option), saving through the normal `save_song` path with mandatory
@@ -380,8 +393,9 @@ commit as each change.
 
 Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
 
-- Split-setlist helper — #3. Physical-paper QA + cross-engine checks — #1.
-  Pending desktop QA (Features 27/28/30/31) — #2. Vector PDF via `typst` — #4.
+- Physical-paper QA + cross-engine checks — #1. Pending desktop QA
+  (Features 27/28/30/31) — #2. Split helper fixed, desktop QA pending — #3.
+  Vector PDF via `typst` — #4.
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
 - Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, frontend

@@ -132,6 +132,13 @@ StageSheet is artist-first:
   button offers starter break skeletons (a 45-minute set, two sets with an
   intermission, three wedding sets) — breaks only, editable; cancel/Escape
   creates nothing and no template is persisted.
+- **Split** sits beside Duplicate: choose the boundary item (dialog labelled
+  by song number/title or break) and the tail becomes a new setlist (`X
+  (split)` / `X (split 2)`) copying the metadata and sharing the logo file
+  while the original keeps the first half and stays open; a break at the
+  boundary stays with the first half. Cancel never saves; a dirty editor saves
+  only after a boundary is chosen, and handled save failures roll back the new
+  half (cleanup failure names the saved orphan).
 - The inline library editor's Artist dropdown works in artist scopes too:
   choosing another artist moves the song there on Save (scope counts/list and
   the header `Unfiled (N)` count refresh; the song leaves the current scope)

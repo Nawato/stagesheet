@@ -308,6 +308,7 @@ const exportMenuItems = Array.from(
 const exportOpenAfterInput = byId<HTMLInputElement>("export-open-after");
 const deleteSetlistButton = byId<HTMLButtonElement>("delete-setlist");
 const duplicateSetlistButton = byId<HTMLButtonElement>("duplicate-setlist");
+const splitSetlistButton = byId<HTMLButtonElement>("split-setlist");
 
 const songSearch = byId<HTMLInputElement>("song-search");
 const songSortSelect = byId<HTMLSelectElement>("song-sort");
@@ -472,6 +473,9 @@ function bindEvents(): void {
   });
   duplicateSetlistButton.addEventListener("click", () => {
     void duplicateCurrent();
+  });
+  splitSetlistButton.addEventListener("click", () => {
+    void splitCurrent();
   });
   setlistArtistFilterSelect.addEventListener("change", () => {
     if (blockDuringPropagation()) {
@@ -1160,8 +1164,8 @@ let lastSaveError: string | null = null;
 
 /**
  * Saves the current setlist. `offerSongPropagation` is set only by the explicit
- * Save button and the setlist Ctrl/Cmd+S path; Print, Duplicate, Back up, File
- * under…, and auto-saves leave it off so no modal interrupts them.
+ * Save button and the setlist Ctrl/Cmd+S path; Print, Duplicate, Split, Back
+ * up, File under…, and auto-saves leave it off so no modal interrupts them.
  */
 async function saveCurrent(
   options: { offerSongPropagation?: boolean } = {},
@@ -1469,6 +1473,199 @@ function duplicateSetlistTitle(title: string): string {
   return candidate;
 }
 
+let splitting = false;
+
+interface SplitBoundaryOption extends ListDialogOption {
+  /** Short item identity for the success status. */
+  boundaryLabel: string;
+}
+
+/** Boundary options labelled by the editor's song numbering / break label. */
+function buildSplitBoundaries(items: readonly SetlistItem[]): SplitBoundaryOption[] {
+  const options: SplitBoundaryOption[] = [];
+  let songNumber = 0;
+  for (let index = 0; index < items.length - 1; index += 1) {
+    const item = items[index];
+    let title: string;
+    let boundaryLabel: string;
+    if ("Song" in item) {
+      songNumber += 1;
+      const songTitle = displaySongTitle(item.Song);
+      title = `After song ${songNumber}: “${songTitle}”`;
+      boundaryLabel = `song ${songNumber} (“${songTitle}”)`;
+    } else {
+      const label = item.Break.label?.trim() || "Break";
+      title = `After break: ${label}`;
+      boundaryLabel = `break “${label}”`;
+    }
+    const keepCount = index + 1;
+    const moveCount = items.length - keepCount;
+    options.push({
+      value: String(keepCount),
+      title,
+      meta: `Keep first ${keepCount} ${keepCount === 1 ? "item" : "items"} · move ${moveCount} ${moveCount === 1 ? "item" : "items"} to the new setlist`,
+      boundaryLabel,
+    });
+  }
+  return options;
+}
+
+/**
+ * Splits the current setlist after a chosen boundary into two persisted
+ * setlists: the original keeps the first half and stays current/clean; the new
+ * second half copies metadata under a fresh id and `(split)` title. The dialog
+ * reads the draft first so Cancel never saves; a chosen boundary then saves a
+ * dirty editor before writing. The second half is saved first and removed
+ * best-effort if saving the shortened original fails; cleanup failure names
+ * the orphan. Boundary breaks stay with the first half.
+ */
+async function splitCurrent(): Promise<void> {
+  if (blockDuringPropagation()) return;
+  if (!current || splitting || captureGuard()) return;
+  if (!ensureBackend()) return;
+  if (current.items.length < 2) {
+    setStatus("Add at least two items before splitting this setlist.", "error");
+    return;
+  }
+  if (!findArtistById(artists, normalizeArtistId(current.artist_id))) {
+    setStatus(
+      "This setlist has no artist — use File under… to file it before splitting.",
+      "error",
+    );
+    return;
+  }
+
+  splitting = true;
+  try {
+    const draftItems = cloneSetlist(current).items;
+    const draftTitle = displaySetlistTitle(current);
+    const boundaries = buildSplitBoundaries(draftItems);
+    const chosen = await showListDialog({
+      heading: `Split “${draftTitle}” after…`,
+      description:
+        "The original keeps the items up to the chosen one and stays open; the rest move to a new setlist with a (split) title. If the chosen item is a break, it stays with the first half.",
+      options: boundaries,
+      cancelLabel: "Cancel",
+      restoreFocus: () => splitSetlistButton.focus(),
+    });
+    if (chosen === null) return;
+    const chosenBoundary = boundaries.find((option) => option.value === chosen);
+    const splitAfter = Number(chosen);
+    if (!chosenBoundary || !Number.isInteger(splitAfter) || splitAfter < 1) return;
+
+    splitSetlistButton.disabled = true;
+    if (dirty) {
+      const saved = await saveCurrent();
+      if (!saved) {
+        const guidance = unfiledSaveGuidance("splitting");
+        if (guidance) setStatus(guidance, "error");
+        return;
+      }
+    }
+    if (!current) return;
+    const source = cloneSetlist(current);
+    if (source.items.length !== draftItems.length || splitAfter >= source.items.length) {
+      setStatus("The setlist changed before it could be split. Try again.", "error");
+      return;
+    }
+    const sourceTitle = displaySetlistTitle(source);
+
+    const now = new Date().toISOString();
+    const firstItems = cloneSetlist(source).items.slice(0, splitAfter);
+    const secondItems = cloneSetlist(source).items.slice(splitAfter);
+    const originalFirst = cloneSetlist(source);
+    originalFirst.items = firstItems;
+    originalFirst.updated_at = now;
+    const secondHalf = cloneSetlist(source);
+    secondHalf.items = secondItems;
+    secondHalf.id = newId();
+    secondHalf.title = splitSetlistTitle(sourceTitle);
+    secondHalf.created_at = now;
+    secondHalf.updated_at = now;
+
+    let savedSecond: Setlist;
+    try {
+      savedSecond = await api.saveSetlist(secondHalf);
+    } catch (error) {
+      setStatus(
+        `Could not split setlist: ${describeError(error)}. No split changes were saved.`,
+        "error",
+      );
+      return;
+    }
+
+    let savedOriginal: Setlist;
+    try {
+      savedOriginal = await api.saveSetlist(originalFirst);
+    } catch (error) {
+      const cleaned = await api
+        .deleteSetlist(savedSecond.id)
+        .then(() => true)
+        .catch(() => false);
+      if (cleaned) {
+        setStatus(
+          `Could not split setlist: ${describeError(error)}. No split changes were saved.`,
+          "error",
+        );
+      } else {
+        if (!setlists.some((entry) => entry.id === savedSecond.id)) {
+          setlists.push(cloneSetlist(savedSecond));
+        }
+        sortSetlists();
+        renderAll();
+        setStatus(
+          `Could not split setlist: ${describeError(error)}. The new half “${savedSecond.title}” was saved — find it in its artist's setlist picker and delete it.`,
+          "error",
+        );
+      }
+      return;
+    }
+
+    const originalIndex = setlists.findIndex((entry) => entry.id === savedOriginal.id);
+    if (originalIndex >= 0) {
+      setlists[originalIndex] = cloneSetlist(savedOriginal);
+    } else {
+      setlists.push(cloneSetlist(savedOriginal));
+    }
+    setlists.push(cloneSetlist(savedSecond));
+    sortSetlists();
+    current = cloneSetlist(savedOriginal);
+    dirty = false;
+    dirtyIndicator.hidden = true;
+
+    renderAll();
+    await refreshLogoIfChanged();
+    fitPreview();
+    setStatus(
+      `Split “${sourceTitle}” after ${chosenBoundary.boundaryLabel} — second half saved as “${savedSecond.title}”.`,
+      "success",
+    );
+  } finally {
+    splitting = false;
+    splitSetlistButton.disabled = false;
+    if (isPageFocusLost()) splitSetlistButton.focus();
+  }
+}
+
+/**
+ * `Setlist` → `Setlist (split)`, incrementing the suffix instead of stacking
+ * splits; same suffix stripping/case-insensitive comparison as Duplicate.
+ */
+function splitSetlistTitle(title: string): string {
+  const trimmed = title.trim() || "Untitled setlist";
+  const base =
+    trimmed.replace(/\s+\(split(?: \d+)?\)$/i, "").trim() || "Untitled setlist";
+  const used = new Set(setlists.map((setlist) => setlist.title.trim().toLocaleLowerCase()));
+
+  let candidate = `${base} (split)`;
+  let index = 2;
+  while (used.has(candidate.trim().toLocaleLowerCase())) {
+    candidate = `${base} (split ${index})`;
+    index += 1;
+  }
+  return candidate;
+}
+
 function isExportMenuOpen(): boolean {
   return !exportMenu.hidden;
 }
@@ -1567,6 +1764,7 @@ function syncCaptureLock(locked: boolean): void {
   saveSetlistButton.disabled = locked;
   deleteSetlistButton.disabled = locked;
   duplicateSetlistButton.disabled = locked;
+  splitSetlistButton.disabled = locked;
   titleInput.disabled = locked;
   venueInput.disabled = locked;
   dateInput.disabled = locked;
@@ -2872,16 +3070,17 @@ function confirmDiscard(): boolean {
 
 /**
  * Names the filing next step when a dirty auto-save fails on the artist
- * check (backup, print, duplicate). Only substitutes when the save error is
- * the artist check — every other failure keeps `saveCurrent`'s own accurate
- * message.
+ * check (backup, print, duplicate, split). Only substitutes when the save
+ * error is the artist check — every other failure keeps `saveCurrent`'s own
+ * accurate message.
  */
-function unfiledSaveGuidance(action: "backing up" | "printing" | "duplicating"): string | null {
+function unfiledSaveGuidance(action: "backing up" | "printing" | "duplicating" | "splitting"): string | null {
   if (!current) return null;
   if (!lastSaveError || !/has no artist/.test(lastSaveError)) return null;
   if (findArtistById(artists, normalizeArtistId(current.artist_id))) return null;
   const title = current.title.trim() || "Untitled setlist";
-  return `“${title}” has no artist — open the Unfiled scope or use File under… to file it, or discard the draft, then ${action} again.`;
+  const verb = action === "splitting" ? "split" : action;
+  return `“${title}” has no artist — open the Unfiled scope or use File under… to file it, or discard the draft, then ${verb} again.`;
 }
 
 /**

@@ -136,8 +136,8 @@ harness were removed when the exporter shipped.
   preset base, artist records + logos, the artist-first landing page with
   per-artist scoping (mandatory artist on save, legacy records unfiled until
   assigned), break-second precision, and the effective logo width control
-  shipped. Duplication copies the setlist artist and shares the logo file. The
-  only remaining overflow tool is the split-setlist helper. Feature 23
+  shipped. Duplication copies the setlist artist and shares the logo file.
+  The split-setlist helper shipped later as issue #3. Feature 23
   (artist management on the landing screen, out of the library pane) is Done,
   and Feature 24 (Backup & Restore on the landing screen, incl.
   restore-before-scope) is Done. Feature 26 (UI polish + language pass: menu
@@ -347,7 +347,7 @@ WebView2/WKWebView when available):**
   Shared-logo deletion needs no new code: `deleteCurrent` (and `remove_logo`)
   skip files still referenced by another setlist. No Rust, IPC, storage,
   backup-schema, sheet/colgroup/frame/print-CSS, raster, CSP, or capability
-  change. The split-setlist helper remains the open overflow item.
+  change. The split-setlist helper shipped later as issue #3.
 - 2026-11-18: New user feedback specced as Features 19–20 (Todo): the
   setlist editor's width slider will control the currently displayed logo
   (artist width editable in place via `save_artist`, an uploaded own logo
@@ -356,8 +356,8 @@ WebView2/WKWebView when available):**
   creation/selection with per-artist song libraries and setlists
   (`artist_id` mandatory on save with legacy records unfiled until
   assigned; Feature 15's library select, Feature 16's lock chrome, and the
-  per-setlist editor Artist select are superseded). The split-setlist
-  helper stays open behind both.
+  per-setlist editor Artist select are superseded). The split-setlist helper
+  shipped later as issue #3.
 - 2026-11-18: Print/export toolbar feedback specced as Feature 21 (Todo):
   Print moves beside the export buttons, `Export PDF`/`Export PNG` merge
   into one Export button with an in-place PDF/PNG menu (keyboard-operable,
@@ -399,8 +399,8 @@ WebView2/WKWebView when available):**
   consequence and follows the records. The Feature 15 select, the Feature 16
   lock chrome + per-setlist Artist select are retired (markup, handlers, and
   CSS removed); the summary drops `· A` but keeps the non-matching count.
-  Session scope state is in-memory only. Only the split-setlist helper remains
-  open behind it.
+  Session scope state is in-memory only. The split-setlist helper shipped
+  later as issue #3.
 - 2026-11-18: v0.3.0 perspective reviews (UI expert, UX expert, normal user,
   frontend developer, backend developer) folded into the plan as Features
   22–26 (Todo): Duplicate moves beside New before Save; artist management
@@ -456,7 +456,7 @@ WebView2/WKWebView when available):**
   `cols-*-time` class names unchanged) with `SKILL.md`/status contract sync;
   Print-vs-Export guidance in the preview toolbar; Unfiled glossary in the
   Unfiled empty state. No Rust, IPC, storage, envelope, or behavior change.
-  Only the split-setlist helper remains open.
+  The split-setlist helper shipped later as issue #3.
 - 2026-11-19: v0.3.2 slice shipped: Feature 27 (artist/logo preview lifecycle),
   Feature 28 (opt-in library ⇄ setlist song propagation offer), Feature 29
   (per-setlist logo geometry; the artist keeps the image), and Feature 30
