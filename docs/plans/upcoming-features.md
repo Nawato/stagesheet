@@ -2760,7 +2760,8 @@ desktop/paper QA remains manual.
 
 ## Undo for Delete/Restore (issue #11) — Decision recorded (design spec, not implemented)
 
-Status: Decision recorded 2026-12-19; design only, no code yet. Deletes today
+Status: Decision recorded 2026-12-19; implemented 2026-12-19 (slices 1–3,
+issue #53), desktop QA pending. Deletes today
 are confirmed irreversible or consequential: the setlist Delete asks
 `Delete “<title>”? This cannot be undone.`, the library delete asks
 `Remove “<title>” from the library? Setlists keep their own copies.`, and the

@@ -287,7 +287,8 @@ input[type="file"]::file-selector-button {
   padding: 8px 0 4px;
 }
 
-#undo-delete {
+#undo-delete,
+#undo-restore {
   flex-shrink: 0;
 }
 

@@ -12,7 +12,8 @@
  * recording actual deletions, and only the error hooks needed for
  * rollback/warning tests are simulated. Export save dialogs/fs writes are
  * captured (`__STAGESHEET_FAKE__.exports()`) so export specs can inspect the
- * written bytes.
+ * written bytes. Restore specs (#53) seed a backup file and cancel/fail the
+ * dialog save through the same fake (`setBackupFile`/`setDialogSave*`).
  */
 
 import { expect, type Page } from "@playwright/test";
@@ -105,6 +106,12 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
       failDeleteSetlist: false,
       importCounter: 0,
       removedLogos: [] as string[],
+      // Restore specs (#53): a readable backup file by basename + the path
+      // the open dialog returns, and an optional cancelled/failed save.
+      backupFiles: {} as Record<string, number[]>,
+      backupOpenPath: null as string | null,
+      dialogSaveCanceled: false,
+      dialogSaveFails: false,
     };
 
     const missingArtist = (title: string) =>
@@ -295,12 +302,16 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
           return (args.paths as string[]).join("/");
         case "plugin:fs|read_file": {
           const name = String(args.path).split("/").pop() ?? "";
-          const bytes = state.logoFiles[name];
+          const bytes = state.backupFiles[name] ?? state.logoFiles[name];
           if (!bytes) throw new Error("No such file or directory");
           return bytes;
         }
+        case "plugin:dialog|open":
+          return state.backupOpenPath;
         // plugin-dialog `save()` invokes { options } with defaultPath/filters.
         case "plugin:dialog|save": {
+          if (state.dialogSaveCanceled) return null;
+          if (state.dialogSaveFails) throw new Error("save dialog failed");
           const options = args?.options ?? {};
           const ext =
             options.filters?.[0]?.extensions?.[0] ??
@@ -349,6 +360,27 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
       removedLogos: () => [...state.removedLogos],
       vectorPdfCalls: () => clone(state.vectorPdfCalls),
       logoFileNames: () => Object.keys(state.logoFiles),
+      setBackupFile: (path: string, text: string) => {
+        const name = path.split("/").pop() ?? path;
+        state.backupFiles[name] = Array.from(new TextEncoder().encode(text));
+        state.backupOpenPath = path;
+      },
+      setDialogSaveCanceled: (value: boolean) => {
+        state.dialogSaveCanceled = value;
+      },
+      setDialogSaveFails: (value: boolean) => {
+        state.dialogSaveFails = value;
+      },
+      // Simulates a record change made outside this window between a
+      // restore and its Undo restore (backend-only; caches reload on undo).
+      upsertFakeSong: (song: any) => {
+        const index = state.songs.findIndex((entry: any) => entry.id === song.id);
+        if (index >= 0) state.songs[index] = clone(song);
+        else state.songs.push(clone(song));
+      },
+      removeFakeSong: (id: string) => {
+        state.songs = state.songs.filter((entry: any) => entry.id !== id);
+      },
       snapshot: () =>
         clone({
           artists: state.artists,

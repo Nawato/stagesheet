@@ -778,6 +778,27 @@ grayscaled in Rust — see "Export").
   reported; validation failures from `save_*` are reported per record. The UI
   confirms before writing and reloads all three caches (artists, songs,
   setlists) afterwards.
+- Pre-restore safety snapshot (#53): after the overwrite confirm (and any
+  dirty-discard confirm) and before the first embedded-logo import or record
+  save, the adopted caches are captured as a schema-2 envelope with the same
+  helpers and caps/reporting as Back up (`createBackupEnvelope` +
+  `collectBackupLogos`); a dialog-scoped save is offered with a
+  `…before-restore…` suggested name (`writePreparedBackup` in `backup.ts`),
+  but cancelling or failing it never blocks the restore — the envelope is
+  always held in memory for this session, with skipped snapshot logos named
+  in the outcome. The snapshot is persisted state only (a discarded dirty
+  draft is not preserved). A 44px **Undo restore** button beside `#status`
+  (visible only while held, never focus-stealing) re-restores it through the
+  same write phase (logo import/rename, artists → songs → setlists with
+  `allowUnfiled`, per-record reporting, cache reload) and consumes the
+  single slot; there is no redo, and a file-saved copy remains restorable
+  through normal Restore any time. The slot is replaced by the next restore
+  and cleared on use/restart, but not on scope entry/switch, and idle it is
+  not unsaved work. Outcome copy states the upsert limits: records created
+  after the snapshot under new ids are not deleted. A completed restore
+  (including Undo restore) calls `clearSessionUndo()` after adoption, so
+  Delete-undo deferred logo removals are reference-checked against the
+  restored state.
 - Guards: backup/restore refuse with a titled status (restore re-checks
   after reading the file) during an inline library song draft (including a
   failed/retry-pending one), a non-pristine landing artist-edit draft (edit

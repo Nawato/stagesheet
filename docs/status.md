@@ -312,6 +312,13 @@ commit as each change.
   allowance), and reports imported/rejected counts; newer schema versions
   are rejected with an update message, and schema 1 backups still restore
   with no embedded logos (manual re-import on a new device).
+- Pre-restore safety snapshot (#53 slice 3): restore first captures the
+  persisted state as a schema-2 envelope (offered as a `…before-restore…`
+  file through the dialog save, never required) and holds it in memory for
+  a 44px **Undo restore** button beside the status line. Undo restore
+  re-saves snapshot ids only (records created since under new ids stay),
+  consumes the snapshot, survives scope entry/switch, and completed
+  restores clear session Delete undo after adoption.
 - v0.3.0 review hardening: an export capture snapshots the editor state and
   locks item editing, meta inputs, and scope switching until it restores;
   scope switches refuse during backup/restore (and vice versa); the Logo

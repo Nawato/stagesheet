@@ -105,6 +105,10 @@ export type BackupReadOutcome =
   | { status: "canceled" }
   | { status: "loaded"; path: string; backup: ParsedBackup };
 
+export type PreparedBackupOutcome =
+  | { status: "canceled" }
+  | { status: "saved"; path: string };
+
 /** Builds the envelope that is written to disk. */
 export function createBackupEnvelope(
   records: BackupRecords,
@@ -181,28 +185,64 @@ export async function collectBackupLogos(
   return { logos, skipped };
 }
 
+/** Suggested backup file name for `now`; `beforeRestore` marks a safety snapshot. */
+export function backupFileName(now: Date = new Date(), beforeRestore = false): string {
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  const stamp = [
+    now.getFullYear(),
+    pad(now.getMonth() + 1),
+    pad(now.getDate()),
+    "-",
+    pad(now.getHours()),
+    pad(now.getMinutes()),
+  ].join("");
+  return `stagesheet-backup-${stamp}${beforeRestore ? "-before-restore" : ""}.json`;
+}
+
+/**
+ * Prompts for a destination (dialog-scoped) and writes an already-built
+ * envelope. Used for the pre-restore safety snapshot, where cancelling the
+ * save must never block the restore that follows.
+ */
+export async function writePreparedBackup(
+  envelope: BackupEnvelope,
+  suggestedFileName?: string,
+  title = "Save StageSheet backup",
+): Promise<PreparedBackupOutcome> {
+  const stamped = envelope.exported_at ? new Date(envelope.exported_at) : new Date();
+  const fileName =
+    suggestedFileName ??
+    backupFileName(Number.isNaN(stamped.getTime()) ? new Date() : stamped);
+  const path = await save({
+    title,
+    defaultPath: await defaultBackupPath(fileName),
+    canCreateDirectories: true,
+    filters: [{ name: "StageSheet backup", extensions: ["json"] }],
+  });
+  if (!path) return { status: "canceled" };
+
+  await writeFile(path, new TextEncoder().encode(`${JSON.stringify(envelope, null, 2)}\n`));
+  return { status: "saved", path };
+}
+
 /**
  * Prompts for a destination and writes the envelope. The caller is responsible
  * for loading current records and saving any dirty editor state first.
  */
 export async function exportBackup(records: BackupRecords): Promise<BackupExportOutcome> {
   const now = new Date();
-  const path = await save({
-    title: "Back up StageSheet library",
-    defaultPath: await defaultBackupPath(now),
-    canCreateDirectories: true,
-    filters: [{ name: "StageSheet backup", extensions: ["json"] }],
-  });
-  if (!path) return { status: "canceled" };
-
   const { logos, skipped } = await collectBackupLogos(records);
   const envelope = createBackupEnvelope(records, logos, now);
-  const text = `${JSON.stringify(envelope, null, 2)}\n`;
-  await writeFile(path, new TextEncoder().encode(text));
+  const written = await writePreparedBackup(
+    envelope,
+    backupFileName(now),
+    "Back up StageSheet library",
+  );
+  if (written.status === "canceled") return { status: "canceled" };
 
   return {
     status: "exported",
-    path,
+    path: written.path,
     artists: envelope.artists.length,
     songs: envelope.songs.length,
     setlists: envelope.setlists.length,
@@ -646,18 +686,7 @@ function decodeUtf8(bytes: Uint8Array): string {
   }
 }
 
-async function defaultBackupPath(now: Date): Promise<string> {
-  const pad = (value: number): string => String(value).padStart(2, "0");
-  const stamp = [
-    now.getFullYear(),
-    pad(now.getMonth() + 1),
-    pad(now.getDate()),
-    "-",
-    pad(now.getHours()),
-    pad(now.getMinutes()),
-  ].join("");
-  const fileName = `stagesheet-backup-${stamp}.json`;
-
+async function defaultBackupPath(fileName: string): Promise<string> {
   try {
     return await join(await downloadDir(), fileName);
   } catch {
