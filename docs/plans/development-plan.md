@@ -188,6 +188,12 @@ WebView2/WKWebView when available):**
   record the result per engine to confirm.
 - Multiple-page mode (`page_mode`): printed page count matches the on-screen
   frame count within ±1.
+- Owner-tested 2026-12-19 (#1): physical A4 print on WebKitGTK plus macOS
+  (WKWebView) and Windows (WebView2) print/export — works on all three
+  engines, no failures to file. Granular per-engine artefacts (`pdfinfo`
+  page size, CSP console output, single-page `thead`/`tfoot` repetition)
+  were not recorded separately; WebKitGTK single-page repetition remains
+  the known bug-17205 limitation multi-page mode works around.
 
 ## Risks
 
