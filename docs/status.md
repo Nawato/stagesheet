@@ -458,9 +458,9 @@ real webview/assistive technology. Text-contrast ratios were computed from the
 | Scope switching + dirty guard announcements | Native labelled `<select>` (`#setlist-artist-filter`); `switchScope` dirty guard is the native `confirmDiscard`; blocked switches announce via `setStatus` error | Gap (minor) — a successful switch sets no status naming the new scope (the select's own value is the only signal) |
 | Status announcements | `index.html` `#status` (`role="status"`, `aria-live="polite"`); `setStatus` in `main.ts` (error/warning persist, info/success auto-clear after 5s) | Gap (minor) — errors share the polite region (not assertive), identical repeated messages may not re-announce, and the dirty badge (`markDirty`/`#dirty-indicator`) is not a live region |
 | Keyboard focus visible, focus order | Global `:focus-visible` 3px ring in `app.css` (also `.segmented input:focus-visible + span` for the hidden radios); no positive `tabindex`, no `outline: none` in `src/` | Pass in code; `:focus-visible` after programmatic focus Unverified — desktop QA |
-| Target size (WCAG 2.2 AA 2.5.8: 24px minimum) | `--tap: 44px` applied to `.btn`, fields/selects, `.icon-button`, segmented spans, `.check` labels, summaries, export items, dialog entries in `app.css` | Pass for AA; Gap vs the house 44px rule — `::file-selector-button` is 38px and `.song-history-button` is 42px (`line-height`) |
+| Target size (WCAG 2.2 AA 2.5.8: 24px minimum) | `--tap: 44px` applied to `.btn`, fields/selects, `.icon-button`, segmented spans, `.check` labels, summaries, export items, dialog entries, `::file-selector-button`, and `.song-history-button` (`line-height: var(--tap)`) in `app.css` | Pass — AA and the house 44px rule (former `::file-selector-button` 38px and `.song-history-button` 42px exceptions raised to `--tap`, #47) |
 | Text contrast (1.4.3: 4.5:1 normal text) | `:root` tokens in `app.css`: `--ink` ≥14.85:1, `--ink-soft` 5.13:1 on `--canvas-deep` (5.71:1 on `--canvas`, 6.62:1 on paper), white on `--accent` 8.51:1, `--danger` 7.76:1, `--warn-ink` on `--warn-bg` 7.20:1, `--success-ink` 7.98:1 | Pass |
-| Non-text contrast (1.4.11: 3:1 for UI boundaries) | `--line #d8d2c6` is 1.50:1 and `--line-strong #b9b1a2` 2.13:1 against paper — the resting/hover borders of fields and buttons in `app.css`; `.btn-danger` border `#e2cbc5` is 1.55:1. The focus ring `--focus #0b63c5` is 5.03–5.82:1 against its backgrounds | Gap — resting/hover control borders under 3:1 (focus indicator passes) |
+| Non-text contrast (1.4.11: 3:1 for UI boundaries) | `--line #827c70` is 4.15:1 against paper (3.58:1 `--canvas`, 3.97:1 `--card-tint`, 3.21:1 `--canvas-deep` — worst-case background) and `--line-strong #776f60` 4.97:1 against paper (3.85:1 `--canvas-deep`) — the resting/hover borders of fields and buttons in `app.css`; `.btn-danger` border `#8e7771` is 4.18:1 against paper (3.23:1 `--canvas-deep`), hover `#92665b` 4.91:1 / 3.80:1. The focus ring `--focus #0b63c5` is 5.03–5.82:1 against its backgrounds | Pass — resting/hover borders of solid-boundary controls reach 3:1 on every background they sit on (#43; borderless quiet/icon buttons identify by glyph/label until hover; focus indicator passes) |
 | Reflow / 200% zoom (1.4.10, 1.4.4) | `index.html` viewport has no `maximum-scale`/`user-scalable=no`; breakpoints at 1240/820/520px in `app.css` stack the panes (`minmax(0, 1fr)`), page scrolls below 1241px | Pass by inspection; 320px reflow + 200% zoom Unverified — browser/desktop QA |
 | Reduced motion (2.3.3 spirit; no essential motion) | `@media (prefers-reduced-motion: reduce)` in `app.css` plus `matchMedia` checks shortening the dialog close delay in `showChoiceDialog`/`showListDialog`; animations are opacity/`translateY` only (100–140ms) | Pass |
 | Headings, landmarks, name/role/value, colour not alone | `header`/`main`/`aside`/`section` with `aria-labelledby` pane headings, `h1`→`h2`→`h3` order in `index.html`; brand SVG `aria-hidden`, logo previews `alt=""`, icon buttons `aria-label` (`actionButton`, library/landing row builders); dirty/invalid/selected states always pair colour with text or a native checked state | Pass |
@@ -468,16 +468,14 @@ real webview/assistive technology. Text-contrast ratios were computed from the
 
 Open gaps from this audit (file as follow-up issues; not fixed in #21):
 
-1. Non-text contrast: `--line`/`--line-strong`/danger borders under 3:1 (1.4.11).
-2. Focus loss on running-order reorder/remove (`moveItem`/`removeItem` → `renderItems`).
-3. Native `window.confirm` paths (discard/scope-switch guard, deletes, restore,
+1. Focus loss on running-order reorder/remove (`moveItem`/`removeItem` → `renderItems`).
+2. Native `window.confirm` paths (discard/scope-switch guard, deletes, restore,
    unfiled assignment) — verify in desktop webviews or migrate to the custom
    dialog pattern with `restoreFocus`.
-4. Status announcements: assertive errors, repeated identical messages, dirty
+3. Status announcements: assertive errors, repeated identical messages, dirty
    badge liveness, and a scope-switch status naming the new scope.
-5. Item song-duration validation without `aria-invalid` (`buildSongItem`).
-6. House 44px exceptions: `::file-selector-button` (38px), `.song-history-button` (42px).
-7. Desktop QA still unverified: `inert`/focus trap and `:focus-visible` after
+4. Item song-duration validation without `aria-invalid` (`buildSongItem`).
+5. Desktop QA still unverified: `inert`/focus trap and `:focus-visible` after
    programmatic focus in WebKitGTK/WebView2/WKWebView, native select/confirm/
    file-input behaviour, screen-reader announcements, 320px reflow, 200% zoom.
 
@@ -497,7 +495,8 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   presets #12 (rejected 2026-12-19), propagation
   follow-ups #14 (rejected 2026-12-19), stale README backup docs #20, a11y
   conformance target #21 (recorded 2026-12-19; audit gaps above are follow-ups
-  to file), Dependabot #22. Waived Feature 27 items #19 are fixed
+  to file, except #43 non-text contrast and #47 house-target exceptions, now
+  fixed), Dependabot #22. Waived Feature 27 items #19 are fixed
   in code with desktop QA pending (kept open until verified).
 - Decision records (2026-12-19): #12 S/M/L presets and all four #14
   propagation follow-ups (per-setlist picker, subset picker, cross-artist
