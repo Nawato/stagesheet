@@ -1392,7 +1392,9 @@ New/Duplicate/Save/Delete header order).
   Unfiled library empty state carries the glossary "Unfiled means no
   artist yet — file these or pick an artist scope above."
 - Out of scope as specced (stay open): undo, S/M/L sizing, vector PDF,
-  mobile, SQLite.
+  mobile, SQLite. (Undo and S/M/L sizing were decided 2026-12-19 — see
+  “Undo for Delete/Restore (issue #11)” and “S/M/L logo-size presets
+  (issue #12)” below.)
 
 ### Scope
 
@@ -1419,6 +1421,8 @@ New/Duplicate/Save/Delete header order).
 
 Undo for Delete/Restore (needs a design of its own), Small/Medium/Large
 logo sizing instead of mm, selectable/vector PDF text, mobile, SQLite.
+(Decided 2026-12-19: undo design recorded, S/M/L rejected — see the
+issue #11/#12 sections below.)
 
 ### Tests + QA
 
@@ -1690,7 +1694,8 @@ serde, storage, IPC, envelope, or schema change.
   (Escape always keeps). No auto-focus on Update. No "don't ask
   again" checkbox — the dialog asks **every time** a matching in-scope
   opposite copy exists. A per-setlist picker or "apply to all listed" split is
-  a follow-up, still per-edit, never persisted.
+  a follow-up, still per-edit, never persisted. (Rejected 2026-12-19 — see
+  “Propagation follow-ups (issue #14)” below.)
 - Strings (adjust only quoted names/counts):
 
   **Library → setlist** (after the library save succeeds, before any snapshot
@@ -1793,7 +1798,10 @@ stands).
 Global/per-song auto-sync toggles, bulk "sync all songs" tool, cross-artist
 propagation, legacy-text fuzzy matching, changing
 the Feature 12 default to auto-sync, export/print layout changes. (Moving
-songs between artists shipped separately as issue #13.)
+songs between artists shipped separately as issue #13. All four propagation
+follow-ups — per-setlist picker, per-setlist subset picker, cross-artist
+propagation, "don't ask again"/auto-sync — were decided against on
+2026-12-19; see “Propagation follow-ups (issue #14)” below.)
 
 ### Build order
 
@@ -1975,7 +1983,8 @@ through the existing resolved-config path.
 
 S/M/L sizing, vector/selectable PDF, logo bytes in backups, bulk resize tool,
 export/print layout changes. (Moving songs between artists shipped separately
-as issue #13.)
+as issue #13. S/M/L sizing was rejected 2026-12-19 — see “S/M/L logo-size
+presets (issue #12)” below; the per-setlist mm slider stands.)
 
 ### Build order
 
@@ -2281,7 +2290,9 @@ grayscale print/export untouched.
 
 Per-setlist subset picker, "don't ask again" / global auto-sync, cross-artist
 propagation, geometry changes, logo bytes in backups, export/print layout,
-new dialog tokens, model/schema changes.
+new dialog tokens, model/schema changes. (The picker, auto-sync, and
+cross-artist items were decided against on 2026-12-19 — see “Propagation
+follow-ups (issue #14)” below.)
 
 ### Build order
 
@@ -2746,6 +2757,414 @@ pinned Chromium cache and single CI build, lockfile libc restore,
 fake hooks removed. Re-reviews approved. Deferred: CI cache/Node20 execution
 only verified locally/static; Playwright still installs OS deps each CI run;
 desktop/paper QA remains manual.
+
+## Undo for Delete/Restore (issue #11) — Decision recorded (design spec, not implemented)
+
+Status: Decision recorded 2026-12-19; design only, no code yet. Deletes today
+are confirmed irreversible or consequential: the setlist Delete asks
+`Delete “<title>”? This cannot be undone.`, the library delete asks
+`Remove “<title>” from the library? Setlists keep their own copies.`, and the
+artist delete names the unfiled consequence (`Delete artist “<name>”? N songs
+and M setlists will become unfiled.`). Restore is a bulk upsert through the
+per-record `save_*` loops (artists first, `allowUnfiled` round-trip, embedded
+logos imported first) and already reports imported/rejected counts. The
+decisions below are per operation; implementation lands as the separate
+follow-up specs at the end, through the normal `save_*` / `delete_*` commands
+with no new IPC.
+
+### Decisions (per operation)
+
+- **Adopt — session-only undo for Delete song / setlist / artist.** Snapshot
+  the persisted record(s) from the caches before any write, push a stack entry
+  only after the delete succeeds, and offer **Undo** in the status line.
+  Undo re-saves the snapshot(s) through the existing `save_song` /
+  `save_setlist` / `save_artist` commands. One stack, LIFO: Undo pops the most
+  recent entry. Rationale: a mis-tap on Delete is the one destructive slip the
+  confirm dialog cannot recover from, and the record is already fully loaded
+  in memory, so an in-session snapshot plus the existing upsert-by-id saves
+  recover it exactly — same id (a setlist's timestamps refresh through the
+  normal save validation, as on any save), no new command, storage shape, or
+  schema. This serves PRODUCT.md principle
+  4 (**Never lose or silently rewrite user data**) without a new persistence
+  surface.
+- **Reject — persistent or cross-restart undo.** The `SKILL.md` hard rules
+  allow exactly two device-local `localStorage` exceptions (the Feature 29
+  geometry-upgrade guard and the Feature 30 pending-logo-pin retries), and
+  neither is user data nor enters a backup. A persisted undo stack would store
+  whole record snapshots — user data — outside `<app_data_dir>/stagesheet/`,
+  would go stale across restarts and restores, and would need its own
+  retention/cleanup rules. Rejected: undo is session memory only, and expiry
+  on restart is accepted (the persisted delete already happened and was
+  confirmed; nothing is lost by closing the app, only the convenience).
+- **Reject — adding a fourth `allow_unfiled` path for undo.** `allow_unfiled`
+  is pinned to exactly three paths (backup restore, artist-deletion
+  reference-nulling, stored-unfiled reorder) and is a UX-convention trust, not
+  a capability. Undo therefore re-saves only snapshots that pass normal
+  validation: filed records, and dangling-id records (the backend accepts a
+  present `Some` id on save). A deleted record whose snapshot has
+  `artist_id: None` (unfiled, or legacy same-named text) gets **no** Undo
+  offer in this design — re-saving it would need the allowance, and silently
+  filing it under the active artist during undo would rewrite user data the
+  user never assigned. Widening the allowance is a separate contract decision,
+  listed as a possible future proposal below, not adopted here.
+- **Reject — an undo stack for Restore; adopt a pre-restore backup snapshot
+  instead.** Restore overwrites by id and deletes nothing, with per-record
+  failures as the normal case; a stack entry pretending to "undo" a bulk
+  restore would duplicate the backup envelope machinery and imply an
+  atomicity restore never had. The safety net is the envelope that already
+  exists: before the first restore write, capture the current state as a
+  backup envelope (written to a user-chosen file when the user accepts the
+  save offer, and always held in memory for this session), and let **Undo
+  restore** re-restore that envelope through the normal restore path. See
+  "Restore safety snapshot" below.
+
+### Data model
+
+None planned. No serde, storage, IPC, backup-envelope, schema, CSP, or
+`fs`-capability change; implementation stays frontend-only through the
+existing commands, and the implementation commit updates `SKILL.md` for the
+delete-confirm wording and the deferred-logo-removal / restore-snapshot
+behavior it lands. Stack entries are in-memory clones only, sketched as:
+
+- song: the cached `Song` clone taken before `delete_song`;
+- setlist: the **persisted cached** `Setlist` clone (never the dirty draft —
+  unsaved edits were never persisted, and undo must not resurrect them as if
+  saved);
+- artist: the `Artist` clone plus a clone of every referencing song/setlist
+  taken **before** the reference-nulling loop, each paired with its expected
+  post-delete cache version (the nulled save result, or the unchanged
+  snapshot when nulling that record failed);
+- each entry also carries the label for the Undo button and any deferred
+  logo removals (below). No entry is written to disk, `localStorage`, or a
+  backup.
+
+### Behavior — Delete undo
+
+Common rules for all three kinds:
+
+1. **Snapshot before any write; entry only after a committed delete.** The
+   existing confirm runs unchanged (the setlist persisted-delete confirm text
+   `This cannot be undone.` is replaced by the implementation slice that
+   lands undo — until then the string stays truthful). The entry is pushed
+   only after `delete_song` / `delete_setlist` / `delete_artist` succeeds; a
+   failed delete pushes nothing and keeps today's error status. For artist
+   delete, references that could not be nulled do not block the entry — they
+   are recorded so undo can still be offered.
+2. **Undo is offered in the status, as a real button.** `#status` is text
+   only (`setStatus()` writes `textContent` and auto-clears non-error kinds
+   after 5s), so the offer is a dedicated 44px **Undo** button beside the
+   status line, visible only while an entry awaits, labelled
+   `Undo delete of “<title>”` / `Undo delete of artist “<name>”`. It never
+   takes focus on appear (no focus stealing), is keyboard-reachable with a
+   visible `:focus-visible` outline at full and narrow widths, and its
+   visibility is independent of the status-text timer. The status text still
+   announces the delete outcome as today.
+3. **Busy lock while undo writes run.** Undo is a multi-record write like
+   propagation: while it runs, save/delete/duplicate/New/scope/print/export/
+   File under…/library/backup-restore refuse with the existing
+   `… — wait for it to finish.` pattern (a dedicated undo busy flag mirroring
+   `propagationBusy`, not the propagation copy). The fragile case it protects
+   is artist undo half-re-filed; closing the page mid-write is covered by
+   `beforeunload` below.
+4. **Freshness re-read before every write** (the Feature 28 pattern: re-read
+   the cache immediately before writing; replace a cache entry only while it
+   is still the planned object):
+   - song/setlist undo: the id must still be absent from the cache. If it
+     exists again, skip it as `Skipped “<title>”: it exists again.` — never
+     overwrite a record that came back by another path.
+   - artist referencing records: the record must still exist and still match
+     its expected post-delete version. Absent →
+     `Skipped “<title>”: no longer exists.` — undo must not resurrect a record
+     the user deleted after the artist delete. Changed (edited, moved, or
+     filed under another artist since) →
+     `Skipped “<title>”: changed since the delete.` — undo never overwrites
+     interim edits.
+5. **Partial failures never abort the loop and never fail silently.** Each
+   record is attempted independently and reported by name, like the
+   artist-delete nulling loop and restore today. A failed write keeps its
+   record pending and the Undo button alive for a retry; a skipped record is
+   resolved and leaves the pending set. Outcomes read, for example:
+   `Restored “<title>”.` · `Could not restore “<title>”: <error>. Undo again
+   to retry.` · `Restored artist “<name>” and re-filed 2 of 3 songs. “<Song>”
+   failed: <error>.` The entry is consumed only when nothing is pending.
+6. **Current-editor handling.** Undo does not change the current setlist
+   selection and never overwrites a dirty draft. Restoring a deleted setlist
+   puts it back in the picker while the user stays on whatever draft replaced
+   it; if the deleted setlist had unsaved edits, the status says so
+   (`Restored “<title>” — unsaved changes from before the delete were not
+   kept.`). For artist undo, a clean open setlist that was re-filed reloads
+   from the restored cache; a dirty open draft keeps its edits — if its
+   `artist_id` is still `null` solely because the delete nulled it, the
+   draft's `artist_id` is restored (still dirty, save-to-apply, never
+   auto-saved); a draft deliberately filed elsewhere meanwhile is left alone
+   and reported. Accepted writes re-render through `renderAll()` + logo
+   refresh like propagation accepts.
+7. **Logo files are retained for the undo window.** Setlist delete and artist
+   delete call `remove_logo` today only when the backend reference check
+   finds no remaining setlist/artist reference. For an undoable delete that
+   call is **deferred** and the file name recorded in the entry: undo
+   re-saves the snapshot pointing at the same plain file name (no
+   `import_logo` call, no new name), a consumed entry drops the deferral
+   without calling `remove_logo`, and on expiry the deferred `remove_logo`
+   runs best-effort **after** the caches reflect the new state — the backend
+   reference check under the write mutex remains the authority, so a file
+   another record started referencing meanwhile is kept, and a missing file
+   is success. Undo itself never calls `remove_logo`. If the retained file
+   is nevertheless missing at undo time (deleted outside the app), the
+   re-saved record keeps its file name and the existing logo-load failure
+   surfacing (`logoPreviewError`) reports it; undo does not claim the image
+   is present. Restart expiry simply never runs the deferred removal — the
+   same orphaned-but-harmless outcome as today's interrupted delete.
+
+Per-kind order:
+
+- **Song:** `save_song(snapshot)` (normal path; unfiled snapshots get no
+  entry per the decision above). Setlist item snapshots are values and are
+  never rewritten by a library delete or its undo.
+- **Setlist:** `save_setlist(persistedSnapshot)` (normal path). The shared
+  logo file name rides along; deleting one copy never removes a file the
+  survivor references (existing reference check, now also deferred).
+- **Artist:** `save_artist(artistSnapshot)` **first** (same id and name) —
+  if it fails, abort with the error and keep the entry for retry. Only then
+  re-file each referencing record by re-saving its pre-delete snapshot
+  through `save_song` / `save_setlist` (its original `artist_id` and name
+  snapshot), so the mandatory-artist check passes against the restored
+  record. Records whose nulling originally failed already point at the
+  restored id, so re-saving the snapshot is a no-op success for them.
+  Feature 30's pending-logo-pin retry is **not** recreated by undo (artist
+  deletion clears it today); an old image retained for a pin is protected by
+  the reference check at removal time, not by resurrecting the retry.
+
+### Expiry, dirty, and `beforeunload`
+
+- **Expiry is session ends, not a timer.** Entries live in memory until
+  consumed, and are cleared on: a user scope switch or landing-scope entry, a
+  completed restore (the adopted caches make every snapshot stale), and app
+  restart (implicit — memory only). Clearing an entry for any reason runs its
+  deferred logo removals as above. One carve-out: the scope fallback caused
+  by the artist delete itself (active scope → Unfiled, or back to the landing
+  page) does **not** clear that delete's own fresh entry; the next
+  user-initiated switch does. A partially restored artist entry that is
+  cleared this way leaves its pending references unfiled/dangling — exactly
+  what its last (partial) status already reported.
+- **An idle undo entry is not unsaved work.** The delete was confirmed and
+  persisted; the snapshot is not user data at risk. It must not flip the
+  dirty indicator, must not count in `hasUnsavedWork()`, and must not trigger
+  the `beforeunload` prompt — expiry losing the convenience is the accepted
+  tradeoff above.
+- **In-flight undo writes are unsaved work.** While the undo busy lock is
+  held, `hasUnsavedWork()` counts it (like `propagationBusy`), so closing
+  mid-loop prompts instead of stranding a half-re-filed artist. The flag
+  clears when the loop finishes, whatever the per-record outcome was.
+
+### Behavior — Restore safety snapshot (no undo stack)
+
+1. **Capture before the first write.** After the restore file is parsed and
+   the user confirms the overwrite, and before the first embedded-logo
+   import or record save, build the current-state envelope from the adopted
+   caches with the same helpers and cap reporting as **Back up**
+   (`createBackupEnvelope` + `collectBackupLogos` in `backup.ts`; schema 2;
+   referenced logos embedded up to the per-file/total caps; missing or
+   over-cap files omitted and reported by name). The snapshot represents
+   persisted state only — a dirty draft the restore confirm discards is not
+   preserved by it, exactly as today.
+2. **Encourage a file copy, never require one.** Between confirmation and
+   the first write, offer the existing dialog-scoped backup save for the
+   snapshot (a `…before-restore…` suggested name). Saving is the encouraged
+   path because it survives a restart; cancelling or failing the save still
+   proceeds with the in-memory envelope. The snapshot step must never block
+   a restore — restoring a known-good file is itself the recovery path for a
+   corrupt current state — and it never writes storage files directly.
+3. **Offer Undo restore in the outcome status.** The restore summary status
+   carries a 44px **Undo restore** button (same status/button pattern as
+   Delete undo) while the in-memory snapshot is held. Clicking it is the
+   explicit confirmation; it re-restores the snapshot through the normal
+   restore write phase (embedded logos imported first, references rewritten
+   to the returned stored names, artists → songs → setlists with
+   `allowUnfiled`, per-record imported/rejected reporting, caches reloaded
+   after). There is no redo: using the snapshot consumes it. A file-saved
+   snapshot remains re-restorable any time through the normal Restore flow.
+4. **Lifetime differs from Delete undo on purpose.** The single in-memory
+   snapshot slot is replaced by the next restore and cleared on use or
+   restart, but **not** on scope entry/switch — restore works before
+   entering any scope, and the user may enter a scope before deciding to
+   undo. It does not count as unsaved work while idle; during re-restore the
+   existing `restoring` lock applies.
+5. **Upsert limits are stated, not hidden.** Re-restore keeps restore
+   semantics: snapshot ids are overwritten or recreated, records created
+   after the snapshot under new ids are **not** deleted, and logo imports
+   may rename files (references rewritten before saving). The outcome copy
+   must not promise a time machine. A completed restore (including
+   Undo restore) clears the Delete undo stack and runs its deferred logo
+   removals reference-checked after adoption, per the expiry rule above.
+
+### Sheet + print
+
+None. Restored and re-restored records render through the existing
+preview/frames/print/export paths; the Undo buttons are app chrome only
+(44px, visible focus, `setStatus()` announcements) and never sheet markup.
+
+### Tests + QA
+
+- `npm run build` clean; `cargo test` green (no Rust change planned).
+- Manual/E2E QA: song undo restores the same id and scope counts; setlist
+  undo restores the persisted version, not pre-delete draft edits (and says
+  so); artist undo re-files songs/setlists, including a record whose nulling
+  failed during the delete; interim edit/delete/move of a referencing record
+  skips by name and is not overwritten or resurrected; partial-failure
+  status + retry; deferred logo file present after undo, removed on
+  scope-switch expiry, kept while another record references it; unfiled
+  (`artist_id: None`) deletes offer no Undo; scope switch and restore clear
+  pending entries; idle entry does not prompt on close, in-flight undo does;
+  Undo button keyboard/focus at full and narrow widths with no focus steal.
+- Restore QA: snapshot file saved (named in the outcome) and snapshot save
+  cancelled (session-only disclosed); Undo restore overwrites snapshot ids,
+  recreates a since-deleted id, leaves a since-created id in place, imports
+  embedded logos with renames, and reports per-record failures; backup
+  round trip after a delete-undo and after Undo restore.
+
+### Out of scope
+
+Redo; cross-restart persistence; an undo stack for Restore (snapshot
+instead); undo for edits or for `artist_id: None` snapshots (no fourth
+`allow_unfiled` path); a powered-off guarantee that a retained logo file is
+removed (restart orphans stay harmless, as interrupted deletes today); orphan
+logo sweep tooling; model/schema/IPC/CSP/`fs` changes.
+
+### Proposed follow-up issues (specs only — not filed by this record)
+
+1. **Delete-undo core** — session stack, snapshots, Undo-in-status, busy
+   lock, freshness re-reads, song/setlist undo, deferred logo removal,
+   setlist confirm wording, `SKILL.md`/status sync.
+2. **Artist-delete undo** — pre-null snapshots, artist-first re-file loops,
+   open-draft handling, fallback-scope expiry carve-out, partial-failure
+   retry reporting.
+3. **Restore safety snapshot** — pre-write envelope capture, save offer,
+   in-memory Undo restore slot, outcome copy, Delete-stack clearing on
+   adoption.
+4. *(Possible future contract proposal, not adopted:)* undo for
+   `artist_id: None` records via a scoped fourth `allow_unfiled` path. Filed
+   only if the limitation in slice 1 proves painful in real use; requires
+   its own `SKILL.md` contract change.
+
+### Build order
+
+1. Slice 1 (core) → QA + `SKILL.md` sync.
+2. Slice 2 (artist) → QA + `SKILL.md` sync.
+3. Slice 3 (restore snapshot) → QA + `SKILL.md` backup/restore sync.
+Each slice is its own issue/PR with the Gates and review round its surface
+requires; desktop QA of the flows above gates closing.
+
+## S/M/L logo-size presets (issue #12) — Decision recorded: rejected
+
+Status: Decision recorded 2026-12-19. Neither replacing the mm slider with
+Small/Medium/Large presets nor adding presets alongside it is adopted. The
+current contract stands unchanged: width is the per-setlist
+`setlist.logo.width_mm` slider, clamped 10–80 mm (Feature 29), always paired
+with the setlist's own alignment; only the logo *file* resolves
+(own → artist → none). No schema, model, backup-envelope, or migration
+change — there is nothing to migrate, because no preset is ever stored.
+
+Decisions:
+
+- **Reject — S/M/L instead of the mm slider.** The slider is already exact
+  per setlist: Feature 29 made geometry per-setlist precisely so one
+  artist's image can be sized independently per gig sheet, and new setlists
+  start at a known 40 mm / Center. Coarse presets would give back that
+  precision on the one surface where the millimetre is the printed size
+  (PRODUCT.md principle 1, **The paper is the product** — a clean A4 sheet
+  outranks screen-side convenience), and would re-introduce a shared-size
+  question Feature 29 deleted: sized for which setlist?
+- **Reject — S/M/L alongside the mm slider.** A preset button row is three
+  more 44px targets in the Logo fieldset beside upload/remove/Reset, the
+  slider, and the alignment radios. `.logo-row` already wraps at
+  editor-pane widths (Feature 26); at narrow widths and 200% zoom the press
+  cost lands exactly where the pane is tightest, and PRODUCT.md's
+  accessibility baseline is 44px targets throughout app chrome. The cost
+  buys nothing the slider does not already do.
+- **Reject — any stored preset.** Whether S/M/L is a persisted enum beside
+  `width_mm` or a second name for the same number, it creates two sources
+  of truth for one value: they can disagree (is "Medium" the 35 mm this
+  setlist shows or the 45 mm the preset means?), and a stored enum would
+  need serde defaults, backup normalization, and a migration story for zero
+  rendered benefit. An unstored preset is just an alias that sets the same
+  `width_mm` — one number, already editable exactly.
+- **No copy change needed.** The Feature 29 showing line already names
+  provenance and the size source — `Setlist logo — size
+  applies to this setlist only.` / `“<Name>” logo (from the artist) — size
+  applies to this setlist only.` — so a preset would add controls without
+  adding the one piece of information a user could still be missing.
+
+Reopen only on new evidence that the slider itself is unusable in real
+desktop use (not on preference for fewer controls); a reopened proposal
+must say what mm value each preset sets, per setlist, and accept the
+44px-target cost above. Until then `SKILL.md`'s Feature 29 sentences
+(width slider/radios edit the setlist draft in every case, clamped 10–80)
+are the whole contract and need no edit.
+
+## Propagation follow-ups (issue #14) — Decision recorded: rejected (all four)
+
+Status: Decision recorded 2026-12-19. All four follow-ups are rejected as
+features; the current Feature 28 (song sync) and Feature 30 (artist-logo
+Keep/Follow) contracts stand unchanged — all-or-nothing per-edit offers,
+in-scope only, asked every time, **Keep** focused, never silent. No model,
+IPC, schema, backup, or preference-storage change.
+
+Decisions:
+
+- **Reject — Feature 28 per-setlist picker.** The all-or-nothing offer is
+  the deliberate simplicity/safety trade: one explicit edit, one modal,
+  **Update N copies** writes every clean in-scope target, **Keep copies**
+  writes none. The targets are already named in the dialog (heading count,
+  up to 3 setlist titles `+K more`, the gig-snapshot warning), and dirty
+  targets are already skipped and reported per target — a picker would add
+  per-row selection state, subset accounting, and a new way to partially
+  apply an edit whose whole point is consistency, for a choice the dialog
+  copy already makes legible. Per-setlist control remains available the
+  slow explicit way: open that setlist and edit it there.
+- **Reject — Feature 30 per-setlist subset picker.** Same reasoning, with
+  the stakes reversed: **Keep** (pin the old image) is the safe default and
+  **Follow** is the path that changes what followers show. The dialog
+  already names the affected setlists and states the outcome for both
+  choices; a subset picker would let one edit half-pin and half-follow the
+  same artist image, multiplying the retention/retry states Feature 30
+  carefully pinned (draft pins, skips, retained old file) for no recorded
+  user need. Setlists that must differ already can: give one its own logo
+  in its editor (silent-local, Feature 30) or **Reset to artist logo**.
+- **Reject — cross-artist propagation.** Scope switching is the explicit
+  boundary (Feature 20; PRODUCT.md principles 3, **One act, one library**,
+  and 4, **Never lose or silently rewrite user data**). Both offers match
+  only inside the active scope — Feature 28 by `Song.id` plus
+  `resolveArtistForSong()`/`songInScope()` with a filed library song,
+  Feature 30 by `setlist.artist_id == <edited artist>` — and cross-scope
+  writes would break those filed/in-scope matching rules, the
+  three-path `allow_unfiled` trust, and the move-between-artists semantics
+  (issue #13: moving a song out of scope offers nothing, by design). The
+  supported route is the one Feature 28 already states: switch scope and
+  re-edit. Unfiled and dangling records likewise never offer, in either
+  direction.
+- **Reject — "don't ask again" / auto-sync preferences.** Never-silent-sync
+  is a product principle, not a missing setting: PRODUCT.md pins library
+  synchronization as "explicit and opt-in, never silent" and principle 4
+  requires cross-record updates to be explicit; `SKILL.md`'s Feature 28
+  contract states there is no silent sync, global/per-song toggle, or
+  "don't ask again", and both dialogs ask every time with Keep focused and
+  Escape keeping. A persisted preference would license silent rewrites of
+  gig snapshots that may diverge on purpose (capo, shortened version, key),
+  and would add a third device-local preference where `SKILL.md` hard
+  rule 4 allows exactly two `localStorage` UI-state exceptions — neither of
+  which is user data or a behavior preference. Feature 30's
+  `stagesheet.pendingLogoPin` retry is not a precedent: it suppresses no
+  prompt, it merely re-offers a blocked choice. The default stays
+  ask-every-time with Keep focused.
+
+`SKILL.md` needs no edit for this record: its Feature 28 sentence ("no
+silent sync, global/per-song toggle, or “don't ask again”"), its
+filed/in-scope matching rules, and its Feature 30 sentence ("No per-setlist
+picker, “don't ask again”, cross-artist propagation…") already state the
+ratified contract. Reopen any item only with recorded user evidence that
+the all-or-nothing, in-scope, ask-every-time offer caused a wrong write —
+and then as a spec that says how the safe default survives the change.
 
 ## Roadmap backlog (prioritized)
 

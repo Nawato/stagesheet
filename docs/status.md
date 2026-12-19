@@ -483,11 +483,20 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
 - Also tracked: auto-update #7, SQLite #8, undo
-  design #11, S/M/L presets #12, propagation
-  follow-ups #14, stale README backup docs #20, a11y
+  design #11 (design spec recorded 2026-12-19, not implemented), S/M/L
+  presets #12 (rejected 2026-12-19), propagation
+  follow-ups #14 (rejected 2026-12-19), stale README backup docs #20, a11y
   conformance target #21 (recorded 2026-12-19; audit gaps above are follow-ups
   to file), Dependabot #22. Waived Feature 27 items #19 are fixed
   in code with desktop QA pending (kept open until verified).
+- Decision records (2026-12-19): #12 S/M/L presets and all four #14
+  propagation follow-ups (per-setlist picker, subset picker, cross-artist
+  propagation, “don't ask again”/auto-sync) rejected — the current
+  Feature 28/29/30 contract stands, no schema change; #11 undo recorded as
+  a design spec only (session-only Delete undo planned as follow-up slices;
+  Restore safety via a pre-restore backup snapshot, no undo stack) — not
+  implemented. See the issue #11/#12/#14 sections in
+  `plans/upcoming-features.md`.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #28 capo field, #29
   reverse lookup, #30 date-grouped picker, #31 duplicate-title warning, and
