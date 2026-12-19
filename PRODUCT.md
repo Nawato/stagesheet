@@ -54,7 +54,7 @@ unless the user exports or backs it up.
   repeated headers and footers.
 - Local-only data: storage lives under the app-data directory; no accounts, no
   cloud, no network permission. Backup/restore is a versioned JSON envelope;
-  logos are not embedded in backups (v1).
+  since schema 2 it embeds the referenced logo images.
 - Artist-first workspace: a landing page selects the act; songs and setlists
   must belong to an artist on save; legacy/unfiled records load and can be filed
   later. Library-to-setlist song synchronization is explicit and opt-in, never
@@ -65,8 +65,19 @@ unless the user exports or backs it up.
 - Validation runs on save only: old files always load; invalid values fail the
   next save with a named error instead of being silently truncated.
 - Existing accessibility baseline: 44 px targets, visible keyboard focus,
-  dialog/menu/select ARIA, and an inert background for modal dialogs. No formal
-  conformance standard has been recorded.
+  dialog/menu/select ARIA, and an inert background for modal dialogs.
+- Accessibility conformance target (issue #21, recorded 2026-12-19): WCAG 2.2 AA
+  for the app chrome — every interactive screen surface. The 2026-12-19 audit in
+  `docs/status.md` found gaps (non-text border contrast, focus loss on item
+  reorder/remove, native-confirm paths, and status-announcement limits), so the
+  target is recorded but conformance is not yet claimed; it also needs desktop
+  QA of `inert`/focus behaviour in the real webviews. Explicit exception: the
+  printed/exported sheet is outside the target. It is the black-on-white A4
+  print contract with a fixed layout whose type shrinks to fit. Raster PDF/PNG
+  export is a 300 dpi bitmap — its text is not selectable, searchable, or
+  machine-readable and does not meet AA as a document. Native print is the
+  text-sharp paper path; TXT export is a plain-text alternative for the running
+  order, not a layout-identical sheet.
 - Out of scope so far: undo, S/M/L logo presets, vector/selectable PDF text,
   SQLite, mobile builds, signing/notarization.
 - Licensed MIT; releases are unsigned.

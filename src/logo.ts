@@ -12,6 +12,11 @@ const MIME_TYPES: Record<string, string> = {
 
 const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+/** Plain stored file name only: no separators, traversal, or leading dot. */
+export function isPlainLogoFileName(fileName: string): boolean {
+  return SAFE_FILE_NAME.test(fileName) && !fileName.includes("..");
+}
+
 interface StoredLogo {
   bytes: Uint8Array<ArrayBuffer>;
   type: string;
@@ -19,7 +24,7 @@ interface StoredLogo {
 
 /** Reads the stored bytes through the existing scoped fs capability. */
 async function readStoredLogo(fileName: string): Promise<StoredLogo> {
-  if (!SAFE_FILE_NAME.test(fileName) || fileName.includes("..")) {
+  if (!isPlainLogoFileName(fileName)) {
     throw new Error("invalid stored logo file name");
   }
 
@@ -29,6 +34,12 @@ async function readStoredLogo(fileName: string): Promise<StoredLogo> {
   const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
   const type = MIME_TYPES[extension] ?? "application/octet-stream";
   return { bytes, type };
+}
+
+/** Stored bytes for backup embedding; same plain-name and scoped-read rules. */
+export async function storedLogoBytes(fileName: string): Promise<Uint8Array<ArrayBuffer>> {
+  const { bytes } = await readStoredLogo(fileName);
+  return bytes;
 }
 
 /** Blob URL for the live preview (never used by the raster exporter). */
@@ -48,11 +59,11 @@ export async function storedLogoUrl(fileName: string): Promise<string> {
  */
 export async function storedLogoDataUrl(fileName: string): Promise<string> {
   const { bytes, type } = await readStoredLogo(fileName);
-  return `data:${type};base64,${toBase64(bytes)}`;
+  return `data:${type};base64,${bytesToBase64(bytes)}`;
 }
 
 /** Chunked `btoa`; the backend caps logos at 5 MiB. */
-function toBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunkSize = 0x8000;
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {

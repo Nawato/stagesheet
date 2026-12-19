@@ -266,17 +266,22 @@ commit as each change.
   stagesheet-core` runs without webkit2gtk/gtk/libsoup; bare `cargo test`
   still covers both crates (workspace `default-members`), and CI runs a
   separate GUI-free core-test job alongside the unchanged required check.
-- One-file backup/restore of artists, the whole song library, and every setlist
-  as a versioned JSON envelope (`schema_version: 1`), from a Backup section on
-  the landing card (Back up / Restore, same guards and per-record reporting —
-  restore works before entering any scope, then the user enters one). Written
-  and read through
+- One-file backup/restore of artists, the whole song library, every setlist,
+  and the referenced logo images as a versioned JSON envelope
+  (`schema_version: 2`), from a Backup section on the landing card (Back up /
+  Restore, same guards and per-record reporting — restore works before
+  entering any scope, then the user enters one). Written and read through
   the dialog-scoped fs permission with no new commands or capability widening.
-  Restore validates records, re-saves them through the normal commands
-  (artists first, unfiled records through the allowance), and reports
-  imported/rejected counts; future schema versions are rejected until the app
-  supports them, older ones can migrate forward.
-  Logos are not embedded in v1 and are re-imported manually.
+  Export embeds referenced logos as base64 (deduped by file name; at most
+  5 MiB per file and 32 MiB decoded in total, in sorted order; missing or
+  over-cap files are skipped and reported). Restore validates records,
+  imports referenced embedded logos through `import_logo` before saving
+  (references rewritten to the returned stored name; failures keep the
+  original file name and are reported per file), then re-saves records
+  through the normal commands (artists first, unfiled records through the
+  allowance), and reports imported/rejected counts; newer schema versions
+  are rejected with an update message, and schema 1 backups still restore
+  with no embedded logos (manual re-import on a new device).
 - v0.3.0 review hardening: an export capture snapshots the editor state and
   locks item editing, meta inputs, and scope switching until it restores;
   scope switches refuse during backup/restore (and vice versa); the Logo
@@ -371,9 +376,13 @@ commit as each change.
   dirty one still at no own logo is pinned in its draft and reported
   save-to-apply (never auto-saved), while a dirty draft with a different own
   logo skips/reports. The old file is retained on any skip, draft pin, or
-  failure; a blocked/failed Keep stores a memory-only
-  `{ artistId, oldFileName, targetIds }` and opening Edit retries the choice
-  (a restart drops the retry; the file stays). Addition (`None` → image) never
+  failure; a blocked/failed Keep stores a
+  `{ artistId, oldFileName, targetIds }` retry record (one per artist) in
+  device-local `localStorage` (`stagesheet.pendingLogoPin` — UI state, never
+  backup or user data, corrupt/missing entries dropped) and opening Edit
+  retries the choice, including after a restart (the old file is retained
+  throughout).
+  Addition (`None` → image) never
   prompts; own-logo, other-artist, and Unfiled setlists are never counted or
   written. Accepted pins hold the `propagationBusy` lock, show
   `Restoring the old image on N setlists…`, and keep a visible landing overlay
@@ -414,6 +423,53 @@ commit as each change.
   sheet render, then the native print dialog) instead of the bare webview
   shortcut; a pending choice dialog swallows it. No Rust, model, IPC, storage,
   schema, backup-envelope, CSP, or fs change.
+- Accessibility conformance target + audit (#21): `PRODUCT.md` now records
+  WCAG 2.2 AA for app chrome (printed/exported sheet excluded — see the audit
+  table below). Docs-only; open gaps are listed as follow-ups, not fixed here.
+
+### Accessibility audit (#21, 2026-12-19)
+
+Code audit of app chrome against WCAG 2.2 AA (`index.html`, `src/main.ts`,
+`src/styles/app.css`). Verdicts: Pass = code evidence meets the criterion;
+Gap = code evidence falls short; Unverified = needs a desktop session with the
+real webview/assistive technology. Text-contrast ratios were computed from the
+`:root` token hex values in `app.css`.
+
+| Path / requirement | Evidence | Verdict |
+| --- | --- | --- |
+| Landing overlay: modal semantics, background `inert`, focus entry/exit, Escape | `index.html` `#landing-card` (`role="dialog"`, `aria-modal`, `aria-labelledby`); `syncLandingInert`/`renderLanding`/`closeLanding`/`enterScope` in `main.ts` (header/main inert, first control focused, focus returns to the scope switcher, Escape closes a reopened landing, open edit draft cancels first) | Pass in code; Unverified — desktop QA (real `inert`/focus in WebKitGTK/WebView2) |
+| Choice dialogs (`showChoiceDialog`): initial focus, trap, Escape/Enter, `aria-modal` | `main.ts` `showChoiceDialog` (`role`/`aria-modal`/`aria-labelledby`/`aria-describedby`, header/main + landing inert, initial focus on Keep, Tab trap + focus-in guard, Escape always keeps, Enter keeps unless confirm was Tabbed to, `restoreFocus` on close) | Pass in code; desktop focus behaviour Unverified |
+| List dialogs (`showListDialog`: templates #32, reverse lookup #29) | `main.ts` `showListDialog` (same inert/trap/restore machinery, Escape/cancel resolve null, entry `aria-current`) | Pass in code; desktop focus behaviour Unverified |
+| Discard/delete/restore/assign confirms | `window.confirm` in `confirmDiscard` (also the scope-switch dirty guard in `switchScope`), `deleteCurrent`, `deleteLibrarySong`, `deleteArtist`, `restoreLibrary`, `maybeOfferUnfiledAssignment` | Gap — native confirm focus/announcement behaviour unverified in the desktop webviews and inconsistent with the custom dialog pattern |
+| Export menu: keyboard, Escape returns focus | `index.html` Export button (`aria-haspopup="menu"`, `aria-expanded`, `aria-controls`) + `role="menu"`/`menuitem` items; `openExportMenu`/`closeExportMenu`/`focusExportMenuItem` in `main.ts` (Arrow/Home/End, Escape returns focus to Export, Tab/outside closes) | Pass |
+| Inline editors — labels | `index.html` `label for=` on all static fields; dynamic fields via `labeledField`/`textField` (wrapping `<label>`) and `htmlFor` labels in the landing create/edit forms (`buildLandingCreateForm`, `buildLandingArtistEditForm`) | Pass |
+| Inline library/artist editors — focus, Escape, validation | `buildLibraryEditor`/`focusLibraryEditor`/`cancelLibraryEditor`/`focusLibraryEditButton` in `main.ts` (first input focused, Escape cancels back to Edit, invalid fields get `aria-invalid` + status + focus, focus memory across re-renders); `cancelArtistEdit` returns focus to the artist Edit button | Pass |
+| Setlist item editors + reorder/remove | Native `<details>`/`<summary>` (`buildSongItem`/`buildBreakItem`, 44px summary in `app.css`); ↑/↓ `actionButton`s with `aria-label` as the keyboard alternative to drag (`buildItemActions`, grip `aria-hidden`) | Gap — `moveItem`/`removeItem` rebuild via `renderItems` with no focus restore, so focus drops to `<body>`; item song-duration invalid marks only the border class, no `aria-invalid` |
+| Scope switching + dirty guard announcements | Native labelled `<select>` (`#setlist-artist-filter`); `switchScope` dirty guard is the native `confirmDiscard`; blocked switches announce via `setStatus` error | Gap (minor) — a successful switch sets no status naming the new scope (the select's own value is the only signal) |
+| Status announcements | `index.html` `#status` (`role="status"`, `aria-live="polite"`); `setStatus` in `main.ts` (error/warning persist, info/success auto-clear after 5s) | Gap (minor) — errors share the polite region (not assertive), identical repeated messages may not re-announce, and the dirty badge (`markDirty`/`#dirty-indicator`) is not a live region |
+| Keyboard focus visible, focus order | Global `:focus-visible` 3px ring in `app.css` (also `.segmented input:focus-visible + span` for the hidden radios); no positive `tabindex`, no `outline: none` in `src/` | Pass in code; `:focus-visible` after programmatic focus Unverified — desktop QA |
+| Target size (WCAG 2.2 AA 2.5.8: 24px minimum) | `--tap: 44px` applied to `.btn`, fields/selects, `.icon-button`, segmented spans, `.check` labels, summaries, export items, dialog entries in `app.css` | Pass for AA; Gap vs the house 44px rule — `::file-selector-button` is 38px and `.song-history-button` is 42px (`line-height`) |
+| Text contrast (1.4.3: 4.5:1 normal text) | `:root` tokens in `app.css`: `--ink` ≥14.85:1, `--ink-soft` 5.13:1 on `--canvas-deep` (5.71:1 on `--canvas`, 6.62:1 on paper), white on `--accent` 8.51:1, `--danger` 7.76:1, `--warn-ink` on `--warn-bg` 7.20:1, `--success-ink` 7.98:1 | Pass |
+| Non-text contrast (1.4.11: 3:1 for UI boundaries) | `--line #d8d2c6` is 1.50:1 and `--line-strong #b9b1a2` 2.13:1 against paper — the resting/hover borders of fields and buttons in `app.css`; `.btn-danger` border `#e2cbc5` is 1.55:1. The focus ring `--focus #0b63c5` is 5.03–5.82:1 against its backgrounds | Gap — resting/hover control borders under 3:1 (focus indicator passes) |
+| Reflow / 200% zoom (1.4.10, 1.4.4) | `index.html` viewport has no `maximum-scale`/`user-scalable=no`; breakpoints at 1240/820/520px in `app.css` stack the panes (`minmax(0, 1fr)`), page scrolls below 1241px | Pass by inspection; 320px reflow + 200% zoom Unverified — browser/desktop QA |
+| Reduced motion (2.3.3 spirit; no essential motion) | `@media (prefers-reduced-motion: reduce)` in `app.css` plus `matchMedia` checks shortening the dialog close delay in `showChoiceDialog`/`showListDialog`; animations are opacity/`translateY` only (100–140ms) | Pass |
+| Headings, landmarks, name/role/value, colour not alone | `header`/`main`/`aside`/`section` with `aria-labelledby` pane headings, `h1`→`h2`→`h3` order in `index.html`; brand SVG `aria-hidden`, logo previews `alt=""`, icon buttons `aria-label` (`actionButton`, library/landing row builders); dirty/invalid/selected states always pair colour with text or a native checked state | Pass |
+| Sheet preview, print, PDF/PNG export | Black-on-white A4 print contract (`#setlist-sheet`); PDF/PNG export is a 300 dpi bitmap (`exportCurrent`), native print is the text-sharp path, TXT export is plain text (`exportTextCurrent`) | Excluded — print contract, outside the WCAG 2.2 AA chrome target; raster text is not machine-readable and is not claimed as AA |
+
+Open gaps from this audit (file as follow-up issues; not fixed in #21):
+
+1. Non-text contrast: `--line`/`--line-strong`/danger borders under 3:1 (1.4.11).
+2. Focus loss on running-order reorder/remove (`moveItem`/`removeItem` → `renderItems`).
+3. Native `window.confirm` paths (discard/scope-switch guard, deletes, restore,
+   unfiled assignment) — verify in desktop webviews or migrate to the custom
+   dialog pattern with `restoreFocus`.
+4. Status announcements: assertive errors, repeated identical messages, dirty
+   badge liveness, and a scope-switch status naming the new scope.
+5. Item song-duration validation without `aria-invalid` (`buildSongItem`).
+6. House 44px exceptions: `::file-selector-button` (38px), `.song-history-button` (42px).
+7. Desktop QA still unverified: `inert`/focus trap and `:focus-visible` after
+   programmatic focus in WebKitGTK/WebView2/WKWebView, native select/confirm/
+   file-input behaviour, screen-reader announcements, 320px reflow, 200% zoom.
 
 ## Still missing (per plan)
 
@@ -424,11 +480,11 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   Vector PDF via `typst` — #4.
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
-- Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, undo
+- Also tracked: auto-update #7, SQLite #8, undo
   design #11, S/M/L presets #12, propagation
-  follow-ups #14, persistent logo retry #15,
-  stale README backup docs #20, a11y
-  conformance target #21, Dependabot #22. Waived Feature 27 items #19 are fixed
+  follow-ups #14, stale README backup docs #20, a11y
+  conformance target #21 (recorded 2026-12-19; audit gaps above are follow-ups
+  to file), Dependabot #22. Waived Feature 27 items #19 are fixed
   in code with desktop QA pending (kept open until verified).
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #28 capo field, #29
