@@ -4,7 +4,10 @@
  * The backup is a versioned JSON envelope:
  *
  * ```json
- * { "schema_version": 1, "exported_at": "…", "artists": [], "songs": [], "setlists": [] }
+ * {
+ *   "schema_version": 2, "exported_at": "…",
+ *   "artists": [], "songs": [], "setlists": [], "logos": {}
+ * }
  * ```
  *
  * Restore is deliberately frontend-only: it reuses `list_artists`/`list_songs`/
@@ -15,16 +18,22 @@
  * `$APPDATA/stagesheet/**` scope to that one file); no new commands and no
  * capability widening.
  *
- * Logos are not embedded in v1: setlists and artists keep `logo.file_name`,
- * which still works when restoring on the same device. On a new device the file
- * is missing, the preview shows the logo placeholder, and the logo must be
- * re-imported manually. A later schema version can embed the bytes.
+ * Schema 2 embeds referenced logo bytes as base64 under `logos` (plain stored
+ * file name -> bytes), deduped across artists and setlists: at most 5 MiB per
+ * file and 32 MiB decoded in total, in sorted file-name order. Missing,
+ * unreadable, oversized, or excess files are omitted on export and reported.
+ * On restore, embedded logos are imported through `import_logo` before any
+ * record is saved and references are rewritten to the returned stored name;
+ * failures keep the original `logo.file_name`. Schema 1 files carry no logos
+ * and still restore (same-device files keep working, new-device logos are
+ * re-imported manually).
  */
 
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readFile, writeFile } from "@tauri-apps/plugin-fs";
 import { downloadDir, join } from "@tauri-apps/api/path";
 
+import { bytesToBase64, isPlainLogoFileName, storedLogoBytes } from "./logo";
 import {
   DEFAULT_LOGO_WIDTH_MM,
   normalizeArtistId,
@@ -45,10 +54,15 @@ import type {
 
 /**
  * Envelope version written by this build. Bump when the payload shape changes.
- * The artists array is additive and stays schema 1, like tuning, capo, sheet
- * options, page mode, target runtime, and break seconds before it.
+ * V2 adds the embedded `logos` map; earlier additive fields (artists array,
+ * tuning, capo, sheet options, page mode, target runtime, break seconds)
+ * stayed schema 1 because the per-record normalizers absorb them.
  */
-export const BACKUP_SCHEMA_VERSION = 1;
+export const BACKUP_SCHEMA_VERSION = 2;
+/** Per-file embedded-logo cap, mirroring the backend `import_logo` limit. */
+export const BACKUP_MAX_LOGO_BYTES = 5 * 1024 * 1024;
+/** Total decoded embedded-logo cap for one backup envelope. */
+export const BACKUP_MAX_TOTAL_LOGO_BYTES = 32 * 1024 * 1024;
 
 export interface BackupEnvelope {
   schema_version: number;
@@ -56,6 +70,8 @@ export interface BackupEnvelope {
   artists: Artist[];
   songs: Song[];
   setlists: Setlist[];
+  /** Plain stored logo file name -> base64 bytes. Empty for schema 1 files. */
+  logos: Record<string, string>;
 }
 
 export interface BackupRecords {
@@ -68,6 +84,8 @@ export interface ParsedBackup {
   envelope: BackupEnvelope;
   /** Human-readable reasons for records dropped during structural validation. */
   skipped: string[];
+  /** Human-readable reasons for embedded logos dropped during validation. */
+  skippedLogos: string[];
 }
 
 export type BackupExportOutcome =
@@ -78,6 +96,9 @@ export type BackupExportOutcome =
       artists: number;
       songs: number;
       setlists: number;
+      logos: number;
+      /** Referenced logos omitted from the envelope, with reasons. */
+      skippedLogos: string[];
     };
 
 export type BackupReadOutcome =
@@ -87,6 +108,7 @@ export type BackupReadOutcome =
 /** Builds the envelope that is written to disk. */
 export function createBackupEnvelope(
   records: BackupRecords,
+  logos: Record<string, string> = {},
   now: Date = new Date(),
 ): BackupEnvelope {
   return {
@@ -95,7 +117,68 @@ export function createBackupEnvelope(
     artists: records.artists,
     songs: records.songs,
     setlists: records.setlists,
+    logos,
   };
+}
+
+/** Referenced logo file names across artists and setlists, deduped and sorted. */
+export function referencedLogoFileNames(
+  records: Pick<BackupRecords, "artists" | "setlists">,
+): string[] {
+  const names = new Set<string>();
+  for (const artist of records.artists) {
+    if (artist.logo.file_name) names.add(artist.logo.file_name);
+  }
+  for (const setlist of records.setlists) {
+    if (setlist.logo.file_name) names.add(setlist.logo.file_name);
+  }
+  return [...names].sort();
+}
+
+/** Strictly decodes one embedded logo; throws on malformed base64. */
+export function decodeBackupLogo(value: string): Uint8Array {
+  if (decodedBase64Size(value) === null) {
+    throw new Error("invalid base64");
+  }
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+/**
+ * Reads referenced stored logos for embedding, in sorted file-name order.
+ * Missing/unreadable files and files over the per-file or total decoded caps
+ * are omitted and reported; the rest become the envelope `logos` map.
+ */
+export async function collectBackupLogos(
+  records: BackupRecords,
+): Promise<{ logos: Record<string, string>; skipped: string[] }> {
+  const logos: Record<string, string> = {};
+  const skipped: string[] = [];
+  let totalBytes = 0;
+  for (const fileName of referencedLogoFileNames(records)) {
+    let bytes: Uint8Array;
+    try {
+      bytes = await storedLogoBytes(fileName);
+    } catch (error) {
+      skipped.push(`logo “${fileName}” (${describeError(error)})`);
+      continue;
+    }
+    if (bytes.byteLength > BACKUP_MAX_LOGO_BYTES) {
+      skipped.push(`logo “${fileName}” (exceeds the 5 MiB logo limit)`);
+      continue;
+    }
+    if (totalBytes + bytes.byteLength > BACKUP_MAX_TOTAL_LOGO_BYTES) {
+      skipped.push(`logo “${fileName}” (exceeds the 32 MiB backup logo limit)`);
+      continue;
+    }
+    logos[fileName] = bytesToBase64(bytes);
+    totalBytes += bytes.byteLength;
+  }
+  return { logos, skipped };
 }
 
 /**
@@ -112,7 +195,8 @@ export async function exportBackup(records: BackupRecords): Promise<BackupExport
   });
   if (!path) return { status: "canceled" };
 
-  const envelope = createBackupEnvelope(records, now);
+  const { logos, skipped } = await collectBackupLogos(records);
+  const envelope = createBackupEnvelope(records, logos, now);
   const text = `${JSON.stringify(envelope, null, 2)}\n`;
   await writeFile(path, new TextEncoder().encode(text));
 
@@ -122,6 +206,8 @@ export async function exportBackup(records: BackupRecords): Promise<BackupExport
     artists: envelope.artists.length,
     songs: envelope.songs.length,
     setlists: envelope.setlists.length,
+    logos: Object.keys(logos).length,
+    skippedLogos: skipped,
   };
 }
 
@@ -176,9 +262,17 @@ export function parseBackupEnvelope(text: string): ParsedBackup {
   if (value.artists !== undefined && value.artists !== null && !Array.isArray(value.artists)) {
     throw new Error("Not a StageSheet backup: artists must be an array.");
   }
+  if (
+    version >= 2 &&
+    value.logos !== undefined &&
+    value.logos !== null &&
+    !isRecord(value.logos)
+  ) {
+    throw new Error("Not a StageSheet backup: logos must be an object.");
+  }
 
-  // Schema 1 is the first versioned format. Future migrations belong here,
-  // keyed by the source version, before the per-record normalizers run.
+  // Migrations keyed by source version belong in migrateEnvelope, before the
+  // per-record normalizers run.
   const migrated = migrateEnvelope(version, value);
 
   const skipped: string[] = [];
@@ -209,6 +303,8 @@ export function parseBackupEnvelope(text: string): ParsedBackup {
     }
   });
 
+  const { logos, skippedLogos } = validateBackupLogos(migrated.logos);
+
   return {
     envelope: {
       schema_version: version,
@@ -216,8 +312,10 @@ export function parseBackupEnvelope(text: string): ParsedBackup {
       artists,
       songs,
       setlists,
+      logos,
     },
     skipped,
+    skippedLogos,
   };
 }
 
@@ -229,12 +327,12 @@ interface MigratedRecords {
   artists: unknown[];
   songs: unknown[];
   setlists: unknown[];
+  logos: unknown;
 }
 
 /**
  * Maps an older envelope to the current payload shape. Structural validation
- * already ran, so `version` is 1..=BACKUP_SCHEMA_VERSION. Older formats do not
- * exist yet; the switch is the extension point for the next schema bump.
+ * already ran, so `version` is 1..=BACKUP_SCHEMA_VERSION.
  */
 function migrateEnvelope(
   version: number,
@@ -245,9 +343,18 @@ function migrateEnvelope(
       return {
         // Feature 14 added the top-level artists array without a version bump.
         // Backups from older builds have no key; treat that as an empty list.
+        // Schema 1 predates embedded logos, so any stray key is dropped.
         artists: Array.isArray(value.artists) ? (value.artists as unknown[]) : [],
         songs: value.songs as unknown[],
         setlists: value.setlists as unknown[],
+        logos: {},
+      };
+    case 2:
+      return {
+        artists: Array.isArray(value.artists) ? (value.artists as unknown[]) : [],
+        songs: value.songs as unknown[],
+        setlists: value.setlists as unknown[],
+        logos: value.logos ?? {},
       };
     default:
       // Unreachable: versions outside 1..=BACKUP_SCHEMA_VERSION are rejected
@@ -255,6 +362,67 @@ function migrateEnvelope(
       // through with an unmigrated payload.
       throw new Error(`Unsupported backup schema ${version}.`);
   }
+}
+
+/** Decoded byte length of a strict base64 string, or null when malformed. */
+function decodedBase64Size(value: string): number | null {
+  if (!value || value.length % 4 !== 0) return null;
+  const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+  const bodyEnd = value.length - padding;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    const isAlphabet =
+      (code >= 0x41 && code <= 0x5a) || // A-Z
+      (code >= 0x61 && code <= 0x7a) || // a-z
+      (code >= 0x30 && code <= 0x39) || // 0-9
+      code === 0x2b || // +
+      code === 0x2f; // /
+    if (index < bodyEnd ? !isAlphabet : code !== 0x3d) return null; // =
+  }
+  return (value.length / 4) * 3 - padding;
+}
+
+/**
+ * Keeps only plain-named, strictly base64, in-cap embedded logos, in sorted
+ * file-name order. Dropped entries are reported with their reason; records
+ * referencing them keep their original `logo.file_name` on restore.
+ */
+function validateBackupLogos(value: unknown): {
+  logos: Record<string, string>;
+  skippedLogos: string[];
+} {
+  const logos: Record<string, string> = {};
+  const skippedLogos: string[] = [];
+  if (!isRecord(value)) return { logos, skippedLogos };
+
+  let totalBytes = 0;
+  for (const fileName of Object.keys(value).sort()) {
+    const entry = value[fileName];
+    if (!isPlainLogoFileName(fileName)) {
+      skippedLogos.push(`logo “${fileName}” (invalid file name)`);
+      continue;
+    }
+    if (typeof entry !== "string") {
+      skippedLogos.push(`logo “${fileName}” (invalid base64)`);
+      continue;
+    }
+    const size = decodedBase64Size(entry);
+    if (size === null) {
+      skippedLogos.push(`logo “${fileName}” (invalid base64)`);
+      continue;
+    }
+    if (size > BACKUP_MAX_LOGO_BYTES) {
+      skippedLogos.push(`logo “${fileName}” (exceeds the 5 MiB logo limit)`);
+      continue;
+    }
+    if (totalBytes + size > BACKUP_MAX_TOTAL_LOGO_BYTES) {
+      skippedLogos.push(`logo “${fileName}” (exceeds the 32 MiB backup logo limit)`);
+      continue;
+    }
+    logos[fileName] = entry;
+    totalBytes += size;
+  }
+  return { logos, skippedLogos };
 }
 
 // ---------------------------------------------------------------------------

@@ -8,7 +8,12 @@ import {
   resolveArtistName,
   resolveSetlistLogo,
 } from "./artists";
-import { exportBackup, readBackupFile } from "./backup";
+import {
+  decodeBackupLogo,
+  exportBackup,
+  readBackupFile,
+  referencedLogoFileNames,
+} from "./backup";
 import { byId, el } from "./dom";
 import {
   durationInputValue,
@@ -2281,11 +2286,17 @@ async function backUpLibrary(): Promise<void> {
       return;
     }
 
-    setStatus(
-      `Backed up ${countLabel(outcome.artists, "artist")}, ${countLabel(outcome.songs, "song")} and ${countLabel(outcome.setlists, "setlist")} to ${baseName(outcome.path)}.`,
-      "success",
-      10000,
-    );
+    const backedUp = `Backed up ${countLabel(outcome.artists, "artist")}, ${countLabel(outcome.songs, "song")} and ${countLabel(outcome.setlists, "setlist")} to ${baseName(outcome.path)}.`;
+    const embedded =
+      outcome.logos > 0 ? ` ${countLabel(outcome.logos, "logo image")} embedded.` : "";
+    if (outcome.skippedLogos.length > 0) {
+      setStatus(
+        `${backedUp}${embedded} ${countLabel(outcome.skippedLogos.length, "logo image")} skipped: ${summarizeRecords(outcome.skippedLogos)}.`,
+        "warning",
+      );
+    } else {
+      setStatus(`${backedUp}${embedded}`, "success", 10000);
+    }
   } catch (error) {
     setStatus(`Backup failed: ${describeError(error)}`, "error");
   } finally {
@@ -2326,9 +2337,10 @@ async function restoreLibrary(): Promise<void> {
     return;
   }
 
-  const { envelope, skipped } = picked.backup;
+  const { envelope, skipped, skippedLogos } = picked.backup;
   if (envelope.songs.length + envelope.artists.length + envelope.setlists.length === 0) {
-    const reason = skipped.length > 0 ? ` All records were malformed: ${summarizeRecords(skipped)}.` : "";
+    const dropped = [...skipped, ...skippedLogos];
+    const reason = dropped.length > 0 ? ` All records were malformed or skipped: ${summarizeRecords(dropped)}.` : "";
     setStatus(`No restorable records in ${baseName(picked.path)}.${reason}`, "error");
     return;
   }
@@ -2337,12 +2349,27 @@ async function restoreLibrary(): Promise<void> {
     skipped.length > 0
       ? `\n\n${countLabel(skipped.length, "malformed record")} will be skipped: ${summarizeRecords(skipped)}.`
       : "";
+  const skippedLogoNote =
+    skippedLogos.length > 0
+      ? `\n\n${countLabel(skippedLogos.length, "embedded logo image")} will be skipped: ${summarizeRecords(skippedLogos)}.`
+      : "";
+  const referencedLogos = referencedLogoFileNames(envelope);
+  const embeddedLogos = referencedLogos.filter((name) =>
+    Object.prototype.hasOwnProperty.call(envelope.logos, name),
+  );
+  const logoNote =
+    embeddedLogos.length > 0
+      ? "Embedded logo images are imported first; any that fail keep their original file name. "
+      : referencedLogos.length > 0
+        ? "Logo images are not embedded in this backup — re-import any missing logos afterwards. "
+        : "";
   const confirmed = window.confirm(
     `Restore ${countLabel(envelope.artists.length, "artist")}, ${countLabel(envelope.songs.length, "song")} and ${countLabel(envelope.setlists.length, "setlist")} from ${baseName(picked.path)}?\n\n` +
       "Existing records with the same IDs are overwritten; nothing else is deleted. " +
       "Artists are restored first so song and setlist assignments resolve immediately. " +
-      "Logo images are not part of the backup — re-import any missing logos afterwards." +
-      skippedNote,
+      logoNote +
+      skippedNote +
+      skippedLogoNote,
   );
   if (!confirmed) {
     setStatus("Restore canceled.");
@@ -2364,6 +2391,7 @@ async function restoreLibrary(): Promise<void> {
   let importedSongs = 0;
   let importedSetlists = 0;
   const failures: string[] = [];
+  const logoFailures: string[] = [];
 
   try {
     restoring = true;
@@ -2372,6 +2400,38 @@ async function restoreLibrary(): Promise<void> {
     // Row controls are guarded in their handlers; this render applies the visual
     // disabled state without touching any draft (none can be open here).
     renderLibrary();
+
+    // Import referenced embedded logos before saving any record, so backend
+    // sniffing/downscaling decides the stored name each reference rewrites to.
+    // Parse already dropped invalid/oversized entries; a failed import (e.g.
+    // corrupt image bytes) keeps the original file name, which may still
+    // exist on this device.
+    const renamedLogos = new Map<string, string>();
+    for (const fileName of embeddedLogos) {
+      try {
+        const storedName = await api.importLogo(
+          decodeBackupLogo(envelope.logos[fileName]),
+          fileName,
+        );
+        if (storedName !== fileName) renamedLogos.set(fileName, storedName);
+      } catch (error) {
+        logoFailures.push(`logo “${fileName}” (${describeError(error)})`);
+      }
+    }
+    if (renamedLogos.size > 0) {
+      for (const artist of envelope.artists) {
+        const storedName = artist.logo.file_name
+          ? renamedLogos.get(artist.logo.file_name)
+          : undefined;
+        if (storedName) artist.logo.file_name = storedName;
+      }
+      for (const setlist of envelope.setlists) {
+        const storedName = setlist.logo.file_name
+          ? renamedLogos.get(setlist.logo.file_name)
+          : undefined;
+        if (storedName) setlist.logo.file_name = storedName;
+      }
+    }
 
     for (const [index, artist] of envelope.artists.entries()) {
       try {
@@ -2418,12 +2478,16 @@ async function restoreLibrary(): Promise<void> {
     fitPreview();
 
     const summary = `Restored ${countLabel(importedArtists, "artist")}, ${countLabel(importedSongs, "song")} and ${countLabel(importedSetlists, "setlist")} from ${baseName(picked.path)}.`;
+    const logoProblems = [...skippedLogos, ...logoFailures];
     const problems = [
       failures.length > 0
         ? `${countLabel(failures.length, "record")} rejected: ${summarizeRecords(failures)}`
         : null,
       skipped.length > 0
         ? `${countLabel(skipped.length, "malformed record")} skipped: ${summarizeRecords(skipped)}`
+        : null,
+      logoProblems.length > 0
+        ? `${countLabel(logoProblems.length, "logo image")} skipped: ${summarizeRecords(logoProblems)}`
         : null,
     ].filter((part): part is string => Boolean(part));
 
@@ -8049,7 +8113,7 @@ function buildLandingBackupSection(): HTMLElement {
   const hint = el(
     "p",
     "landing-backup-hint",
-    "One JSON file with every artist, song, and setlist. Logos are not included — re-import them after restoring on another device.",
+    "One JSON file with every artist, song, setlist, and referenced logo image.",
   );
   hint.id = "landing-backup-hint";
   section.setAttribute("aria-describedby", "landing-backup-hint");
