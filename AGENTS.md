@@ -9,6 +9,8 @@ live in `docs/plans/`; the backlog lives in GitHub issues (mapped in
 `docs/status.md`). Product constraints: `PRODUCT.md`. Visual system:
 `DESIGN.md`.
 
+Keep changes small, reviewed, and safe.
+
 ## Read first (by task)
 
 Always read the `SKILL.md` hard rules. Then only the relevant sections —
@@ -44,11 +46,14 @@ updated in the same commit as the change they describe.
 
 - Start from the linked GitHub issue when one exists. Reference files and
   section names in issues/commits, never line numbers (they drift).
-- Single-file trivial/docs edits: in-session. Multi-file or non-trivial
-  work (behavior, schema, IPC, storage): delegate units via `subagent`
-  with objective, files, relevant `SKILL.md` sections, and Gates in the
-  prompt. Subagents do not commit; the parent integrates and triages
-  disagreements (`SKILL.md`/Gates wins).
+- Single-file trivial/docs edits: in-session. Otherwise split work into
+  small slices (one feature, behavior, or fix per run) and delegate each
+  slice to a fresh, low-context `subagent`: give it only the task and
+  acceptance criteria, relevant files/interfaces and `SKILL.md` sections,
+  naming rules, and the Gates commands — never the full conversation
+  (focused, not incomplete). The implementer writes code, runs the Gates,
+  and reports its diff; it never commits, pushes, or changes git state.
+  The parent integrates and triages disagreements (`SKILL.md`/Gates wins).
 - Reviews after Gates pass, tiered to the change surface:
   - CSS/visual/copy only → 1 reviewer (UX/UI)
   - Frontend logic → UX/UI + frontend developer
@@ -58,12 +63,44 @@ updated in the same commit as the change they describe.
     developer, software architect (contract/scope, plan coherence),
     end-user (landing/scope/print/paper path)
   Parent may trim roles with a logged reason. Skip reviews for
-  docs-only/trivial changes.
-- Apply only `SKILL.md`/Gates-breaking must-fix items in the same commit;
-  log waived items. Stop after 1 round; a 2nd round only if a fix broke
-  Gates. Record `Reviewed YYYY-MM-DD: <agents>, <fixes applied/waived>`
-  under the spec's `### Shipped notes` (or the development-plan status log
-  when there is no spec section).
+  docs-only/trivial changes. Reviewers are independent of the implementer:
+  nobody reviews their own work.
+- Fix every blocker and major finding, then re-run only the affected
+  reviewers; minor findings may be deferred only with a written reason.
+  Stop when no blocker/major remains (or all remaining are waived with
+  reason). Commit only when reviews are clean and the Gates pass (and, per
+  "Commits" below, only when the user asks). Record
+  `Reviewed YYYY-MM-DD: <agents>, <fixes applied/waived>` under the spec's
+  `### Shipped notes` (or the development-plan status log when there is no
+  spec section).
+- Review output, kept short: verdict (approve / changes required),
+  findings by severity (blocker / major / minor), and file + section/symbol
+  references. Line numbers are fine here (ephemeral, diff-anchored) —
+  unlike durable issues/commits, which reference sections, not lines.
+
+## Review focus
+
+Apply the lens matching the change; full rounds cover all three:
+
+- **Security:** `fs` capability stays scoped to `$APPDATA/stagesheet/**`,
+  CSP unchanged, no shell/network, no secrets in repo or logs; logo imports
+  content-sniffed with plain file names (no traversal), SVGs only via
+  `<img>`; `allow_unfiled` never beyond its three paths; untrusted
+  backup/logo input validated per-record; dependency and Action
+  supply-chain risk noted.
+- **Quality:** types and boundaries, duplication, readability; names short,
+  precise, behavior-focused, following existing patterns (`resolve*`,
+  `build*`, `render*`, `format*`); new behavior covered by Rust tests
+  (frontend behavior by manual QA until the test-harness issue lands); no
+  dead code, debug logs, or commented-out code; docs synced in the same
+  commit.
+- **Correctness:** `SKILL.md` contract (serde defaults/legacy load,
+  save-only validation bounds); Rust-computed durations including break
+  seconds; artist identity (dangling/unfiled resolution, scope membership);
+  lock and guard races (export capture, backup vs scope switch, propagation
+  freshness re-reads); sheet/print/export fidelity (`<colgroup>` widths,
+  frame counts vs PDF pages, logo chain + grayscale, row-safe page breaks);
+  dirty/draft/focus recovery; backup/restore and migration round trips.
 
 ## Gates
 
