@@ -274,14 +274,19 @@ commit as each change.
 
 ## Still missing (per plan)
 
-- Paginated split-setlist helper (move the second half of a setlist into a new
-  one) as an alternative to multi-page mode.
-- Physical-paper QA on A4 (page count, header/footer per engine, legibility),
-  plus cross-engine (WebView2/WKWebView) export checks. Single-page native
-  print relies on engine `thead`/`tfoot` repetition (WebKit bug 17205);
-  multi-page mode and the PDF exporter carry their own headers instead.
-- Selectable/vector PDF text (post-MVP via `typst`).
-- Android/iOS project initialization (`tauri android init` / `tauri ios init`) and
-  native mobile share.
-- Signing (P3), including notarization; unsigned tag-push release automation for
-  Windows/Linux/macOS (ARM) already exists via `.github/workflows/release.yml`.
+Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
+
+- Split-setlist helper — #3. Physical-paper QA + cross-engine checks — #1.
+  Pending desktop QA (Features 27/28/30/31) — #2. Vector PDF via `typst` — #4.
+- Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
+  (unsigned tag-push automation via `.github/workflows/release.yml` exists).
+- Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, frontend
+  test harness #10, undo design #11, S/M/L presets #12, moving songs between
+  artists #13, propagation follow-ups #14, persistent logo retry #15, `fsync`
+  writes #16, dependency-light test crate #17, Feature 31 hint #18, waived
+  Feature 27 items #19, stale README backup docs #20, a11y conformance target
+  #21, Dependabot #22.
+- Suggested additions (2026-12-19): paste-to-library bulk add #23, runtime
+  target #24, preflight check #25, plain-text setlist export #26, per-song
+  setlist history #27, capo field #28, reverse song lookup #29, date-grouped
+  setlist picker #30, duplicate-title warning #31, starter templates #32.

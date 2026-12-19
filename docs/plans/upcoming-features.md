@@ -2321,6 +2321,10 @@ follow-up), and physical print/PDF QA (no desktop session).
 
 ## Roadmap backlog (prioritized)
 
+> Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`
+> "Still missing" for the mapping). The list below is kept as historical
+> priority context; GitHub issues are now the tracker.
+
 - **P0 — Sheet correctness fixes (from real use)**: Features 10 (column widths
   rebalance + header alignment) and 11 (paginated preview/print frames) are
   done. The sheet is the product; new tooling stays behind these.
