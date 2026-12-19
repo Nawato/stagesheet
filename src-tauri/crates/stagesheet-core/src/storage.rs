@@ -488,19 +488,16 @@ fn detect_logo_extension(bytes: &[u8]) -> Option<&'static str> {
 }
 
 fn looks_like_svg(bytes: &[u8]) -> bool {
-    let Ok(text) = std::str::from_utf8(bytes) else {
-        return false;
-    };
-
-    let text = text.trim_start_matches('\u{feff}').trim_start();
+    // Lossy-decode only the head window: slicing a &str at byte 2048 can
+    // land inside a multibyte character and panic on untrusted input.
+    // Looking only at the beginning also avoids scanning a huge SVG whose
+    // `<svg` tag is not early.
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(2048)]);
+    let text = head.trim_start_matches('\u{feff}').trim_start();
     if !text.starts_with('<') {
         return false;
     }
-
-    // Look only at the beginning so a huge SVG without an early `<svg` tag is
-    // not scanned entirely.
-    let head = &text[..text.len().min(2048)];
-    head.contains("<svg")
+    text.contains("<svg")
 }
 
 #[cfg(test)]
@@ -1041,6 +1038,15 @@ mod tests {
 
         assert!(file_name.ends_with(".svg"));
         assert_eq!(stored_logo_bytes(&storage, &file_name).await, svg);
+    }
+
+    #[test]
+    fn svg_sniff_multibyte_at_window_edge_does_not_panic() {
+        // `<` + 1024 two-byte `é`s: byte 2048 falls inside a character —
+        // the old &str slice panicked on this untrusted input shape.
+        let mut payload = vec![b'<'];
+        payload.extend_from_slice("é".repeat(1024).as_bytes());
+        assert!(!looks_like_svg(&payload));
     }
 
     #[tokio::test]

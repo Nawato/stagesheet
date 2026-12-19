@@ -67,6 +67,17 @@ commit as each change.
   `save_song` path in the active artist scope (per-title failures continue
   and report; editing, scope switches, and other library writes are refused
   while a batch runs; Unfiled scope refuses with a reason).
+- Delete undo for songs/setlists (issue #53 slice 1, desktop QA pending):
+  a confirmed song/setlist delete snapshots the cached/persisted record and,
+  only after the delete succeeds, offers a session-only **Undo** button beside
+  the status line (LIFO stack, no focus steal, idle entries never dirty or
+  prompt on close). Undo re-saves the snapshot through the normal `save_*`
+  path after a freshness re-read (same id reappearing skips by name); failed
+  writes stay pending for retry, and scope switch/entry plus completed
+  restore expire entries. Unfiled (`artist_id: None`) deletes offer no Undo
+  and setlist deletes drop the "cannot be undone" copy for undoable records;
+  an undoable setlist delete defers its own-logo `remove_logo` to expiry
+  (a consumed undo never calls it). No model/IPC/schema change.
 - Preflight warnings: Print/Export first show a dismissible warning dialog
   when the draft has problems (empty running order, duplicated songs,
   missing duration/key where those columns show, zero-length breaks,
@@ -235,6 +246,15 @@ commit as each change.
   option that opens the saved file in the system viewer through
   `tauri-plugin-opener`. The Print button carries the Ctrl/⌘+P shortcut as a
   hover tooltip. Exported text is bitmap by design.
+- Opt-in vector PDF export (#54): the Export menu's `PDF (vector text)` item
+  renders selectable-text A4 in Rust via typst (`render_vector_pdf`, adapted
+  from the `spike/typst-pdf/` evidence) with embedded Liberation Sans (OFL),
+  Rust-grayscaled raster logos, repeated header/footer, and `Page N / M`.
+  SVG logos refuse with a direction to the raster PDF; vector text always
+  paginates like Multiple mode (Single-fit not applied, stated in the
+  success status). Raster PDF stays the default and is unchanged. Accepted
+  cost: the typst stack grows the stripped binary by roughly 40 MB (spike
+  README measurement), under the owner-approved implementation.
 - Printing through the native webview print dialog (Ctrl/Cmd + P); the print
   output follows the selected page layout and remains the text-sharp paper path.
 - Frontend test harness (#10): Vitest units for `format.ts` and Playwright
@@ -511,7 +531,9 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   desktop QA pending — #3.
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
-- Also tracked: auto-update #7, SQLite #8 (benchmarked 2026-12-19,
+- Also tracked: auto-update #7 (decided 2026-12-19: automatic checks
+  rejected, manual check deferred until #6 signing; see decision bullet
+  below), SQLite #8 (benchmarked 2026-12-19,
   migration deferred), stale README backup docs #20, a11y
   conformance target #21 (recorded 2026-12-19; code-level audit gaps fixed
   in #41–#45/#47, desktop verification tracked as #46), Dependabot #22.
@@ -524,6 +546,13 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   a design decision (session-only Delete undo landing as follow-up slices;
   Restore safety via a pre-restore backup snapshot, no undo stack) — tracked
   as #53. See the issue #11/#12/#14 sections in
+  `plans/upcoming-features.md`. #7 auto-update decided 2026-12-19:
+  automatic/background checks rejected permanently (offline-first), and
+  any opt-in manual check deferred until #6 signing/notarization and
+  private-key custody exist — if ever adopted, user-initiated only via a
+  GitHub Releases static `latest.json` endpoint, rollback by manual
+  reinstall of the previous release with the backup-schema caveat (newer
+  backups are rejected by older builds). See the issue #7 section in
   `plans/upcoming-features.md`.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #28 capo field, #29

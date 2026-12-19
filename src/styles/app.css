@@ -273,6 +273,29 @@ input[type="file"]::file-selector-button {
   font-weight: 600;
 }
 
+.status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0 20px;
+}
+
+.status-line .status {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0 4px;
+}
+
+#undo-delete {
+  flex-shrink: 0;
+}
+
+/* `.btn` sets display, which would otherwise override the hidden attribute. */
+#undo-delete[hidden] {
+  display: none;
+}
+
 /* -------------------------------------------------------------------------
    Layout
    ------------------------------------------------------------------------- */
