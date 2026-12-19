@@ -3166,6 +3166,98 @@ ratified contract. Reopen any item only with recorded user evidence that
 the all-or-nothing, in-scope, ask-every-time offer caused a wrong write —
 and then as a spec that says how the safe default survives the change.
 
+## Auto-update (issue #7) — Decision recorded: automatic rejected, manual deferred
+
+Status: Decision recorded 2026-12-19; decision only, no code. Today there is
+no updater anywhere: `src-tauri/Cargo.toml` / `package.json` carry only the
+dialog/fs/opener plugins, `src-tauri/tauri.conf.json` has no
+`plugins.updater`, `pubkey`, or `bundle.createUpdaterArtifacts`, the
+capability grants no updater permission, and `.github/workflows/release.yml`
+(tauri-action) publishes unsigned bundles with no signing environment.
+PRODUCT.md pins releases as unsigned and signing/notarization out of scope
+so far (issue #6).
+
+Decisions:
+
+- **Reject (permanent) — automatic/background update checks.** PRODUCT.md
+  principle 2 (**Local by default**: no account, cloud, or network
+  dependency) and Positioning ("offline local-only library with no account
+  or network dependency") are product commitments, and `SKILL.md` Storage /
+  `capabilities/default.json` currently promise no shell or network
+  permissions. The Tauri v2 updater plugin itself does nothing until the
+  app calls `check()`, so a startup/timer check would be a deliberate
+  network call by stealth — leaking check timing to the endpoint with no
+  user act to consent to it. We never call it unprompted.
+- **Defer — any opt-in manual check until #6 signing lands.** Per the
+  official Tauri v2 updater docs (checked 2026-12-19; the crate is not in
+  the local Cargo registry and is not installed here): update signatures
+  **cannot be disabled**. Adoption needs a signer keypair
+  (`tauri signer generate`): the public key is embedded as
+  `plugins.updater.pubkey` in `tauri.conf.json`, and the private key signs
+  artifacts at build time via the `TAURI_SIGNING_PRIVATE_KEY` environment
+  variable (optional password; `.env` files do not work for `tauri build`).
+  The private key therefore must live only in CI secrets (plus an offline
+  custody/backup answer) — losing it means no further updates can be
+  published to existing installs. Who holds it, and how platform signing /
+  notarization identities for Gatekeeper/SmartScreen relate to it, is
+  exactly the open #6 decision; the updater signature is not OS code
+  signing and does not replace it. Shipping an updater before that exists
+  would ask users to trust a delivery chain whose signing identity is
+  undecided. The current docs also state a Rust ≥ 1.94 requirement for the
+  plugin against this crate's `rust-version = 1.85` (`src-tauri/Cargo.toml`)
+  — an adoption-time MSRV/toolchain check, not a reason on its own.
+- **If ever adopted (after #6) — user-initiated only, GitHub Releases
+  static endpoint.** A manual **Check for updates** click is the only
+  trigger; no startup/timer/polling path. Hosting is the static-JSON form
+  on the existing GitHub Releases: `bundle.createUpdaterArtifacts: true`
+  in the release build produces the per-platform updater artifacts and
+  `.sig` files (Linux AppImage, macOS `.app.tar.gz`, Windows NSIS/MSI),
+  tauri-action then generates `latest.json`, and the endpoint is the documented
+  `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`
+  pattern with HTTPS enforced (no insecure-transport opt-out). A dynamic
+  update server is rejected for now: it is a second service to run and
+  secure, and its `{{target}}`/`{{arch}}`/`{{current_version}}` template
+  variables disclose more per-check data than a static file fetch. The
+  capability would need a scoped updater permission (the docs' default
+  set grants check + download + install + download-and-install; take only
+  what the manual flow uses) and the "no network" sentences in `SKILL.md`
+  Storage and the capability description would be revised in that
+  implementation commit — none of that is adopted by this record. The
+  updater runs in the Rust plugin, so whether the frontend CSP needs any
+  change is an implementation-time verification, not assumed here.
+- **Rollback = manual reinstall; there is no downgrade path.** By default
+  the updater only offers a version greater than the current one. A custom
+  Rust `version_comparator` could force a downgrade (the docs' dynamic-
+  server rollback case) — not adopted. Rolling back means manually
+  reinstalling the previous GitHub Release, subject to the schema caveat
+  next.
+- **Schema compatibility bounds any downgrade.** `BACKUP_SCHEMA_VERSION`
+  is currently 2 (`src/backup.ts`; `SKILL.md` "Backup / restore"): a newer
+  backup restored into an older/downgraded build is hard-rejected with an
+  "update StageSheet" message, so a downgraded build cannot restore
+  backups the newer build wrote. Storage JSON forward-loads instead:
+  serde defaults plus ignored unknown fields (`SKILL.md` "Data contract";
+  no `deny_unknown_fields` in `src-tauri/`) let an older build mostly load
+  newer files, but the next save in that older build silently drops the
+  newer fields it did not understand. A downgrade is therefore only
+  data-safe paired with restoring a pre-update backup whose schema the
+  target build supports — never by opening newer storage in an older
+  build and saving. Forward updates remain governed by the existing rule:
+  bump the backup schema only when per-record normalizers cannot absorb a
+  shape change.
+
+`SKILL.md` needs no edit for this record: its Delivery and CI section
+states the required check and PR flow with no updater/signature sentence,
+and its Storage "no shell or network permissions" sentence stays true
+precisely because nothing is adopted. Reopen only when #6 has decided
+signing/notarization identities and private-key custody (CI secrets plus
+offline backup/rotation), and then as an implementation spec covering:
+endpoint + `latest.json` generation in `release.yml`, the scoped
+capability and any CSP re-verification, the MSRV check above, the
+schema/rollback note, and desktop update QA per platform (including
+Windows installs exiting the app before install, and macOS/Linux artifact
+paths).
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`
