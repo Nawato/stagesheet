@@ -25,9 +25,13 @@ cross-reference by name instead of repeating it.
    `sum(song.duration_secs or 0) + sum(break.duration_secs)`.
 4. All storage lives under `<app_data_dir>/stagesheet/`; the frontend `fs` capability
    is scoped to `$APPDATA/stagesheet/**`. Do not widen it. The only device-local
-   UI state outside it is the Feature 29 one-time logo-geometry upgrade guard in
-   `localStorage` (`stagesheet.logoGeometryMigrated`): it is not user data, never
-   enters the backup envelope, and the backend never reads it.
+   UI state outside it is: the Feature 29 one-time logo-geometry upgrade guard in
+   `localStorage` (`stagesheet.logoGeometryMigrated`), and the Feature 30 pending
+   Keep/Follow logo-pin retries in `localStorage` (`stagesheet.pendingLogoPin`,
+   one `{ artistId, oldFileName, targetIds }` record per artist — corrupt/missing
+   state is treated as no records, wholly corrupt state is cleared, and invalid
+   entries are dropped on read). Neither is user data, neither
+   enters the backup envelope, and the backend never reads either.
 5. Every Tauri command is `async` and returns `Result<T, AppError>`.
 6. Logos are rendered only via `<img src>` (blob/data URLs). Never inline SVG
    markup into the DOM: stored SVGs may contain scripts, and `<img>` is the
@@ -489,14 +493,17 @@ model fields are snake_case.
   - Retention/retry: the old file is deleted only on a fully successful Keep
     batch (≥1 pin, no skips, draft-pin, or failures) or with no affected
     targets; it is retained on any skip, draft-pin, or failure. A blocked,
-    late-blocked, or failed offer stores a memory-only
-    `{ artistId, oldFileName, targetIds }` record (status names the kept
-    image + Edit retry); opening Edit re-offers through the normal finish
-    path for recorded targets still following the artist, clearing the
-    record first and re-storing on blocked/failed retry. A new committed
-    logo change, successful Follow/Keep, artist deletion, or restore/adopted
-    cache clears it; a restart drops the retry (the file stays);
-    `hasUnsavedWork` counts a pending record.
+    late-blocked, or failed offer stores a
+    `{ artistId, oldFileName, targetIds }` record (one per artist) in
+    device-local `localStorage` (`stagesheet.pendingLogoPin`, hard rule 4 —
+    never user data or backup content; status names the kept image + Edit
+    retry); opening Edit re-offers through the normal finish path for recorded
+    targets still following the artist, clearing the record first and
+    re-storing on blocked/failed retry. A new committed logo change,
+    successful Follow/Keep, artist deletion, or restore/adopted cache clears
+    it (memory and local storage); a restart restores the retries from the
+    local records (the files are retained throughout; a record for a deleted
+    artist drops on startup); `hasUnsavedWork` counts pending records.
   - Guards: accepted pins hold `propagationBusy`/`syncPropagationLock(true)`,
     show `Restoring the old image on N setlists…`, keep a visible landing
     overlay inert, and refuse closeLanding/scope entry+switch/backup/restore/

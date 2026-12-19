@@ -23,6 +23,12 @@ import {
 import { exportSetlist, exportSetlistText } from "./exporter";
 import type { ExportFormat } from "./exporter";
 import { storedLogoUrl } from "./logo";
+import {
+  clearPendingLogoPin,
+  readPendingLogoPins,
+  writePendingLogoPins,
+} from "./pendingLogoPin";
+import type { PendingArtistLogoPin } from "./pendingLogoPin";
 import { A4_CONTENT_HEIGHT_PX, renderSheetPages } from "./pages";
 import { renderSetlistSheet } from "./sheet";
 import type {
@@ -148,15 +154,11 @@ let choiceDialogOpen = false;
 /** True while accepted propagation writes own the editor and its caches. */
 let propagationBusy = false;
 /**
- * Feature 30 retry record: a replaced/removed artist image retained on disk
- * after a blocked or partially failed Keep. Memory-only; a restart drops the
- * retry (the file stays).
+ * Feature 30 retry records, one per artist: a replaced/removed artist image
+ * retained on disk after a blocked or partially failed Keep. Mirrored to
+ * device-local storage via `pendingLogoPin.ts` (SKILL.md hard rule 4), so a
+ * restart restores the Edit-time retries; the files are retained throughout.
  */
-interface PendingArtistLogoPin {
-  artistId: string;
-  oldFileName: string;
-  targetIds: string[];
-}
 const pendingArtistLogoPins = new Map<string, PendingArtistLogoPin>();
 /** True while a setlist logo import is in flight (blocks Remove/Reset). */
 let setlistLogoBusy = false;
@@ -747,7 +749,9 @@ async function init(): Promise<void> {
       api.listArtists(),
       api.listSetlists(),
     ]);
-    adoptLoadedState(loadedSongs, loadedArtists, loadedSetlists);
+    adoptLoadedState(loadedSongs, loadedArtists, loadedSetlists, null, true);
+    // Restore any persisted Feature 30 retry now that the caches are adopted.
+    loadPendingArtistLogoPin();
   } catch (error) {
     backendAvailable = false;
     landingVisible = false;
@@ -845,6 +849,7 @@ function adoptLoadedState(
   loadedArtists: Artist[],
   loadedSetlists: Setlist[],
   preferredId?: string | null,
+  preservePendingLogoPin = false,
 ): void {
   adoptArtists(loadedArtists);
   songs = loadedSongs.map((song) => ({
@@ -854,8 +859,9 @@ function adoptLoadedState(
   sortSongsByTitle();
   libraryEditor = null;
   pendingLibraryEditorFocus = null;
-  // A restored/adopted cache supersedes any memory-only Feature 30 retry.
-  pendingArtistLogoPins.clear();
+  // A restored/adopted cache supersedes any Feature 30 retry. The first
+  // startup adopt preserves the persisted record so `init` can restore it.
+  if (!preservePendingLogoPin) clearPendingArtistLogoPin();
   setlists = loadedSetlists.map((setlist) => ({
     ...setlist,
     items: normalizeSetlistItems(setlist.items),
@@ -7011,7 +7017,7 @@ function artistFollowerSetlists(artistId: string): Setlist[] {
   );
 }
 
-/** Stores the memory-only Edit-time retry for a retained old artist image. */
+/** Stores the Edit-time retry for a retained old artist image (memory + localStorage). */
 function rememberPendingArtistLogoPin(
   artistId: string,
   oldFileName: string,
@@ -7022,6 +7028,42 @@ function rememberPendingArtistLogoPin(
     oldFileName,
     targetIds: [...new Set(targets.map((target) => target.id))],
   });
+  syncPendingArtistLogoPins();
+}
+
+/** Mirrors the in-memory retry map to device-local storage. */
+function syncPendingArtistLogoPins(): void {
+  if (pendingArtistLogoPins.size === 0) {
+    clearPendingLogoPin();
+  } else {
+    writePendingLogoPins([...pendingArtistLogoPins.values()]);
+  }
+}
+
+/** Clears retries (all, or only one artist's) from memory and localStorage. */
+function clearPendingArtistLogoPin(artistId?: string): void {
+  if (artistId === undefined) {
+    pendingArtistLogoPins.clear();
+  } else {
+    pendingArtistLogoPins.delete(artistId);
+  }
+  syncPendingArtistLogoPins();
+}
+
+/**
+ * Startup restore of the persisted retries. Corrupt storage reads as empty
+ * (and is cleared by the reader); a record whose artist is gone is stale.
+ */
+function loadPendingArtistLogoPin(): void {
+  let dropped = false;
+  for (const stored of readPendingLogoPins()) {
+    if (artists.some((artist) => artist.id === stored.artistId)) {
+      pendingArtistLogoPins.set(stored.artistId, stored);
+    } else {
+      dropped = true;
+    }
+  }
+  if (dropped) syncPendingArtistLogoPins();
 }
 
 /**
@@ -7190,7 +7232,7 @@ async function pinOldArtistLogoOnSetlists(
     if (failures.length > 0 || skipped.length > 0 || draftPinnedTitle !== null) {
       rememberPendingArtistLogoPin(artist.id, oldFileName, targets);
     } else {
-      pendingArtistLogoPins.delete(artist.id);
+      clearPendingArtistLogoPin(artist.id);
     }
 
     const artistOutcome = `“${artist.name}” ${removing ? "has no logo" : "uses the new logo"}.`;
@@ -7254,7 +7296,7 @@ async function pinOldArtistLogoOnSetlists(
  * offers Keep as the safe default; Follow writes zero setlists, Keep pins the
  * old file onto each affected setlist. The old file's deferred `remove_logo`
  * runs only after the choice/retry and only when the batch had no skips, draft
- * pin, or failures; a blocked offer stores a memory-only Edit-time retry.
+ * pin, or failures; a blocked offer stores a persisted Edit-time retry.
  */
 async function finishArtistLogoChange(
   saved: Artist,
@@ -7291,7 +7333,7 @@ async function finishArtistLogoChange(
   };
 
   if (targets.length === 0) {
-    pendingArtistLogoPins.delete(saved.id);
+    clearPendingArtistLogoPin(saved.id);
     await cleanupOldFile();
     setStatus(
       removing
@@ -7342,7 +7384,7 @@ async function finishArtistLogoChange(
   // Leave without) and false for the safe-default Keep. Never invert these
   // paths: Follow writes zero setlists, Keep pins the old file.
   if (useNew) {
-    pendingArtistLogoPins.delete(saved.id);
+    clearPendingArtistLogoPin(saved.id);
     await cleanupOldFile();
     setStatus(
       removing
@@ -7371,7 +7413,7 @@ async function finishArtistLogoChange(
 function maybeRetryPendingArtistLogoPin(artist: Artist): void {
   const pending = pendingArtistLogoPins.get(artist.id);
   if (!pending) return;
-  pendingArtistLogoPins.delete(artist.id);
+  clearPendingArtistLogoPin(artist.id);
   // The artist already points at the retained file: followers show it.
   if (artist.logo.file_name === pending.oldFileName) return;
 
@@ -7450,7 +7492,7 @@ async function handleArtistSubmit(event: SubmitEvent): Promise<void> {
     // A committed logo change (including an addition) supersedes any retained
     // old image awaiting an Edit-time retry; a rename leaves that retry alone.
     if (state.originalLogo !== saved.logo.file_name) {
-      pendingArtistLogoPins.delete(saved.id);
+      clearPendingArtistLogoPin(saved.id);
     }
 
     // Draft-only files can go now. The persisted `originalLogo` is deferred
@@ -7732,7 +7774,7 @@ async function deleteArtist(artist: Artist): Promise<void> {
     }
 
     artists = artists.filter((entry) => entry.id !== artist.id);
-    pendingArtistLogoPins.delete(artist.id);
+    clearPendingArtistLogoPin(artist.id);
     // The clear is keyed off the open draft itself, so it also covers a dirty
     // persisted draft whose cached record no longer points at A and drafts not
     // present in `setlists`. An unrelated draft assignment is preserved.
