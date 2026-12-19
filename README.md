@@ -122,6 +122,10 @@ StageSheet is artist-first:
   Unfiled scope, or a setlist's **File under…**). Renaming an artist never
   rewrites songs/setlists (they reference its id; the record name wins for
   display/search/sort). A dangling artist id resolves as unfiled.
+- **New** creates an empty setlist in one click; the adjacent **Templates**
+  button offers starter break skeletons (a 45-minute set, two sets with an
+  intermission, three wedding sets) — breaks only, editable; cancel/Escape
+  creates nothing and no template is persisted.
 - Setlist items are gig **snapshots**: library edits never silently rewrite
   them. After load/save with matching in-scope copies, one safe-default
   dialog offers to update them (Keep focused; declined copies stay

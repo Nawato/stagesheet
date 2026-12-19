@@ -287,6 +287,7 @@ const statusEl = byId<HTMLParagraphElement>("status");
 const setlistArtistFilterSelect = byId<HTMLSelectElement>("setlist-artist-filter");
 const setlistSelect = byId<HTMLSelectElement>("setlist-select");
 const newSetlistButton = byId<HTMLButtonElement>("new-setlist");
+const newSetlistTemplateButton = byId<HTMLButtonElement>("new-setlist-template");
 const newSetlistHint = byId<HTMLSpanElement>("new-setlist-hint");
 const saveSetlistButton = byId<HTMLButtonElement>("save-setlist");
 const printButton = byId<HTMLButtonElement>("print-setlist");
@@ -383,6 +384,9 @@ const sheetOptionInputs: Array<[keyof SheetOptions, HTMLInputElement]> = [
 function bindEvents(): void {
   newSetlistButton.addEventListener("click", () => {
     void startNewSetlist();
+  });
+  newSetlistTemplateButton.addEventListener("click", () => {
+    void startNewSetlistFromTemplate();
   });
   saveSetlistButton.addEventListener("click", () => {
     void saveCurrent({ offerSongPropagation: true });
@@ -996,24 +1000,65 @@ function adoptArtists(loadedArtists: Artist[]): void {
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
-async function startNewSetlist(): Promise<void> {
-  if (blockDuringPropagation()) return;
+interface NewSetlistTemplate {
+  id: string;
+  title: string;
+  breaks: ReadonlyArray<{ label: string; duration_secs: number }>;
+}
+
+/** Starter skeletons (#32): breaks only, editable, never songs or persisted state. */
+const NEW_SETLIST_TEMPLATES: readonly NewSetlistTemplate[] = [
+  {
+    id: "single",
+    title: "45-minute set",
+    breaks: [{ label: "Break", duration_secs: 5 * 60 }],
+  },
+  {
+    id: "two-sets",
+    title: "Two sets with an intermission",
+    breaks: [{ label: "Intermission", duration_secs: 15 * 60 }],
+  },
+  {
+    id: "wedding",
+    title: "Three wedding sets",
+    breaks: [
+      { label: "Dinner", duration_secs: 30 * 60 },
+      { label: "Break", duration_secs: 15 * 60 },
+    ],
+  },
+];
+
+function formatTemplateBreaks(template: NewSetlistTemplate): string {
+  return template.breaks
+    .map((entry) => `${entry.label} ${formatBreakDuration(entry.duration_secs)}`)
+    .join(" · ");
+}
+
+function blockNewSetlist(): boolean {
+  if (blockDuringPropagation()) return true;
   if (isUnfiledScope()) {
     setStatus(
       "New setlist is unavailable in the Unfiled scope — switch to an artist scope to create one.",
       "info",
     );
-    return;
+    return true;
   }
-  if (captureGuard()) return;
-  if (!ensureBackend()) return;
-  if (!activeScopeArtist()) return;
-  if (!confirmDiscard()) return;
+  if (captureGuard()) return true;
+  if (!ensureBackend()) return true;
+  return !activeScopeArtist();
+}
 
+async function createNewSetlistDraft(template?: NewSetlistTemplate): Promise<void> {
   pendingLogoRemovals.clear();
   // New setlists pre-assign the active artist; there is no other path to a
   // filed setlist. The assignment is a normal unsaved edit from here on.
-  current = blankDraftForScope();
+  const draft = blankDraftForScope();
+  if (template) {
+    draft.items = template.breaks.map((entry) => ({
+      Break: { duration_secs: entry.duration_secs, note: null, label: entry.label },
+    }));
+  }
+  current = draft;
   dirty = true;
   clearLogoPreview();
   logoFileInput.value = "";
@@ -1025,6 +1070,39 @@ async function startNewSetlist(): Promise<void> {
   if (backendAvailable) {
     await loadLogoForCurrent();
   }
+}
+
+/** One-click Empty stays the default; Templates is the separate dialog path. */
+async function startNewSetlist(): Promise<void> {
+  if (blockNewSetlist()) return;
+  if (!confirmDiscard()) return;
+  await createNewSetlistDraft();
+}
+
+async function startNewSetlistFromTemplate(): Promise<void> {
+  if (blockNewSetlist()) return;
+
+  const chosen = await showListDialog({
+    heading: "New setlist from template",
+    description:
+      "Choose a starting shape — templates add editable breaks only, never songs, a title, or a target runtime.",
+    options: NEW_SETLIST_TEMPLATES.map((template) => ({
+      value: template.id,
+      title: template.title,
+      meta: formatTemplateBreaks(template),
+    })),
+    cancelLabel: "Cancel",
+    restoreFocus: () => newSetlistTemplateButton.focus(),
+  });
+  if (chosen === null) return;
+  if (!confirmDiscard()) {
+    newSetlistTemplateButton.focus();
+    return;
+  }
+
+  const template = NEW_SETLIST_TEMPLATES.find((entry) => entry.id === chosen);
+  if (!template) return;
+  await createNewSetlistDraft(template);
 }
 
 /**
@@ -1472,6 +1550,7 @@ function syncCaptureLock(locked: boolean): void {
   setlistArtistFilterSelect.disabled = locked;
   setlistSelect.disabled = locked;
   newSetlistButton.disabled = locked;
+  newSetlistTemplateButton.disabled = locked;
   saveSetlistButton.disabled = locked;
   deleteSetlistButton.disabled = locked;
   duplicateSetlistButton.disabled = locked;
@@ -2986,10 +3065,12 @@ function renderScopePicker(): void {
   // The button stays activatable (`aria-disabled`, not `disabled`) so the
   // reason is announced on attempted activation, with an adjacent hint.
   const newUnavailable = isUnfiledScope();
-  if (newUnavailable) {
-    newSetlistButton.setAttribute("aria-disabled", "true");
-  } else {
-    newSetlistButton.removeAttribute("aria-disabled");
+  for (const button of [newSetlistButton, newSetlistTemplateButton]) {
+    if (newUnavailable) {
+      button.setAttribute("aria-disabled", "true");
+    } else {
+      button.removeAttribute("aria-disabled");
+    }
   }
   newSetlistHint.hidden = !newUnavailable;
 }
@@ -3566,60 +3647,87 @@ function formatSongSetlistEntryMeta(setlist: Setlist): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+interface ListDialogOption {
+  value: string;
+  title: string;
+  meta?: string | null;
+  current?: boolean;
+}
+
+interface ListDialogOptions {
+  heading: string;
+  description?: string;
+  options: readonly ListDialogOption[];
+  cancelLabel: string;
+  /** Restores focus to the originating/stable control once the modal is gone. */
+  restoreFocus: () => void;
+}
+
 /**
- * Issue #29 list dialog: a sibling of `showChoiceDialog` with the same
- * inert/focus machinery (background inert outside `.app-shell`, focus
- * trapped inside, Escape = Close, focus restored on settle) because it
- * counts as unsaved work through `choiceDialogOpen` while open. Resolves
- * with the chosen setlist id, or null on Close/Escape. Entry buttons are
- * created before the settle closure exists, so clicks go through the
- * `settleDialog` holder assigned inside the promise executor.
+ * Shared list dialog behind reverse lookup (#29) and New templates (#32): the
+ * same inert/focus machinery as `showChoiceDialog` (background inert outside
+ * `.app-shell`, focus trapped inside, Escape/cancel resolve null, focus
+ * restored on settle) and counts as unsaved work through `choiceDialogOpen`
+ * while open. Entry buttons are created before the settle closure exists, so
+ * clicks go through the `settleDialog` holder assigned inside the promise
+ * executor.
  */
-function showSongSetlistsDialog(
-  song: Song,
-  entries: Setlist[],
-  restoreFocus: () => void,
-): Promise<string | null> {
+function showListDialog(options: ListDialogOptions): Promise<string | null> {
   if (choiceDialogOpen) return Promise.resolve(null);
   choiceDialogOpen = true;
 
-  let settleDialog: ((id: string | null) => void) | null = null;
+  let settleDialog: ((value: string | null) => void) | null = null;
 
-  const titleId = "song-setlists-dialog-title";
+  const titleId = "list-dialog-title";
+  const descriptionId = "list-dialog-description";
   const overlay = el("div", "choice-overlay");
   const dialog = el("div", "choice-dialog");
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("aria-labelledby", titleId);
 
-  const heading = el("h2", undefined, `Setlists containing “${song.title}”`);
+  const heading = el("h2", undefined, options.heading);
   heading.id = titleId;
 
-  const list = el("ul", "song-setlist-list");
-  for (const setlist of entries) {
-    const button = el("button", "song-setlist-entry");
+  let body: HTMLParagraphElement | null = null;
+  if (options.description) {
+    body = el("p", "choice-dialog-body", options.description);
+    body.id = descriptionId;
+    dialog.setAttribute("aria-describedby", descriptionId);
+  }
+
+  const list = el("ul", "dialog-choice-list");
+  for (const option of options.options) {
+    const button = el("button", "dialog-choice-entry");
     button.type = "button";
-    if (current?.id === setlist.id) {
+    if (option.current) {
       button.setAttribute("aria-current", "true");
     }
-    button.append(el("span", "song-setlist-entry-title", displaySetlistTitle(setlist)));
-    const meta = formatSongSetlistEntryMeta(setlist);
-    if (meta) {
-      button.append(el("span", "song-setlist-entry-meta", meta));
+    button.setAttribute(
+      "aria-label",
+      option.meta ? `${option.title} — ${option.meta}` : option.title,
+    );
+    button.append(el("span", "dialog-choice-title", option.title));
+    if (option.meta) {
+      button.append(el("span", "dialog-choice-meta", option.meta));
     }
-    button.addEventListener("click", () => settleDialog?.(setlist.id));
+    button.addEventListener("click", () => settleDialog?.(option.value));
     const item = el("li");
     item.append(button);
     list.append(item);
   }
 
   const actions = el("div", "choice-dialog-actions");
-  const closeButton = el("button", "btn", "Close");
-  closeButton.type = "button";
-  closeButton.addEventListener("click", () => settleDialog?.(null));
-  actions.append(closeButton);
+  const cancelButton = el("button", "btn", options.cancelLabel);
+  cancelButton.type = "button";
+  cancelButton.addEventListener("click", () => settleDialog?.(null));
+  actions.append(cancelButton);
 
-  dialog.append(heading, list, actions);
+  if (body) {
+    dialog.append(heading, body, list, actions);
+  } else {
+    dialog.append(heading, list, actions);
+  }
   overlay.append(dialog);
 
   for (const node of document.querySelectorAll(".app-shell > header, .app-shell > main")) {
@@ -3630,7 +3738,7 @@ function showSongSetlistsDialog(
 
   return new Promise<string | null>((resolve) => {
     let settled = false;
-    let chosenId: string | null = null;
+    let chosen: string | null = null;
 
     const focusableButtons = (): HTMLButtonElement[] =>
       Array.from(dialog.querySelectorAll<HTMLButtonElement>("button")).filter(
@@ -3647,16 +3755,16 @@ function showSongSetlistsDialog(
       // still visible it keeps them inert.
       syncLandingInert();
       try {
-        restoreFocus();
+        options.restoreFocus();
       } finally {
-        resolve(chosenId);
+        resolve(chosen);
       }
     };
 
-    const settle = (id: string | null): void => {
+    const settle = (value: string | null): void => {
       if (settled) return;
       settled = true;
-      chosenId = id;
+      chosen = value;
       overlay.classList.add("is-closing");
 
       const reducedMotion =
@@ -3706,6 +3814,24 @@ function showSongSetlistsDialog(
     document.addEventListener("focusin", handleFocusIn);
 
     focusableButtons()[0]?.focus();
+  });
+}
+
+function showSongSetlistsDialog(
+  song: Song,
+  entries: Setlist[],
+  restoreFocus: () => void,
+): Promise<string | null> {
+  return showListDialog({
+    heading: `Setlists containing “${song.title}”`,
+    options: entries.map((setlist) => ({
+      value: setlist.id,
+      title: displaySetlistTitle(setlist),
+      meta: formatSongSetlistEntryMeta(setlist),
+      current: current?.id === setlist.id,
+    })),
+    cancelLabel: "Close",
+    restoreFocus,
   });
 }
 

@@ -262,10 +262,16 @@ Serde notes:
   auto-assigns the active artist (no dropdown in an artist scope); the
   inline editor shows the owning artist read-only and adopts it on save —
   moving a song between artists is out of scope (delete + re-add in the
-  target library). New setlists pre-assign the active artist; **New is
-  unavailable in the Unfiled scope** (activatable `aria-disabled` with an
-  adjacent hint and empty-state CTA, so attempted activation announces the
-  next step). Each unfiled setlist gets a `File under…` select that files it
+  target library). New setlists pre-assign the active artist; **New** creates
+  an empty setlist in one click, while the adjacent **Templates** button
+  opens a break-only starter dialog (45-minute set: `Break` 5 min; two sets
+  with an intermission: `Intermission` 15 min; three wedding sets: `Dinner`
+  30 min + `Break` 15 min — labels/durations only, editable, never songs, a
+  title, a target runtime, or a persisted template field; cancel/Escape
+  creates nothing); both are unavailable in the Unfiled scope
+  (activatable `aria-disabled` with an adjacent hint and empty-state CTA, so
+  attempted activation announces the next step). Each unfiled setlist gets a
+  `File under…` select that files it
   through the normal save path; saving an unfiled setlist from the editor
   fails with the unfiled message until filed. The Feature 15 select,
   Feature 16 lock chrome, and per-setlist editor Artist select are retired;

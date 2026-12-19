@@ -82,6 +82,14 @@ commit as each change.
   song id (unsaved draft excluded, undated setlists count without a date,
   never labelled "played"); songs in no saved setlist show `Not in any
   setlist`.
+- Starter setlist templates (#32): **New** stays one-click Empty; the adjacent
+  **Templates** button opens the shared list dialog with break-only skeletons
+  (45-minute set: `Break` 5 min; two sets with an intermission: `Intermission`
+  15 min; three wedding sets: `Dinner` 30 min + `Break` 15 min). Templates add
+  editable breaks only — no songs/title/target/template field — and produce
+  an ordinary dirty draft; cancel/Escape creates nothing; both buttons are
+  unavailable in the Unfiled scope. The same modal shell now backs the #29
+  lookup dialog. No model/storage/schema change; desktop QA pending.
 - Date-grouped setlist picker (#30): the native `#setlist-select` groups
   in-scope setlists by month with localized labels and chronological group
   order (`<optgroup>`): current/future months first (soonest month, dates
@@ -333,5 +341,5 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #29 reverse lookup,
-  #30 date-grouped picker, and #31 duplicate-title warning implemented
-  above): capo field #28, starter templates #32.
+  #30 date-grouped picker, #31 duplicate-title warning, and #32 starter
+  templates implemented above): capo field #28.

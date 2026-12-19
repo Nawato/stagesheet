@@ -1991,7 +1991,7 @@ input[type="file"]::file-selector-button {
   margin-top: 6px;
 }
 
-.song-setlist-list {
+.dialog-choice-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2003,7 +2003,7 @@ input[type="file"]::file-selector-button {
   list-style: none;
 }
 
-.song-setlist-entry {
+.dialog-choice-entry {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2020,17 +2020,17 @@ input[type="file"]::file-selector-button {
   cursor: pointer;
 }
 
-.song-setlist-entry:hover {
+.dialog-choice-entry:hover {
   border-color: var(--line-strong);
   background: var(--wash);
 }
 
-.song-setlist-entry-title {
+.dialog-choice-title {
   font-weight: 650;
   overflow-wrap: anywhere;
 }
 
-.song-setlist-entry-meta {
+.dialog-choice-meta {
   color: var(--ink-soft);
   font-size: 12px;
   font-variant-numeric: tabular-nums;

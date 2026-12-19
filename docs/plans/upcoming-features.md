@@ -2416,6 +2416,42 @@ validation/year formatting, empty-scope blank-draft grouping, localized-order
 docs wording, and recorded pending manual QA; re-reviews approved. Deferred
 minor: locale display for absurd years below 100 (real dates unaffected).
 
+## Starter setlist templates (issue #32) — Done
+
+Fastest-viable spec: **New** stays one-click Empty (unchanged draft path); the
+adjacent **Templates** button opens the shared list dialog (`showListDialog`,
+the same modal shell as reverse lookup #29) with three break-only options:
+- **45-minute set** — one `Break`, 5 min.
+- **Two sets with an intermission** — one `Intermission`, 15 min.
+- **Three wedding sets** — `Dinner` 30 min, then `Break` 15 min.
+
+Templates create only `Break` items (labels + durations, all editable starting
+points); they never invent songs, set a title, target runtime, or persist a
+template id. Cancel/Escape creates nothing. Existing New guards (propagation,
+capture, backend, active scope) run before the dialog; the dirty discard
+confirm runs after a choice; Unfiled-scope New and Templates stay unavailable
+with the same hint/status. The result is an ordinary dirty draft pre-assigned
+to the active artist, saved through the normal mandatory-artist path; no
+model, storage, IPC, schema, or backup change.
+
+### Shipped notes
+
+`showListDialog()` now backs both the #29 reverse-lookup dialog and the
+Templates dialog (one inert/focus-trap/settle/focus-restore shell instead of
+two copies); entries carry a combined title/meta accessible name, and the
+shared list CSS uses generic `.dialog-choice-*` classes. `#new-setlist` still
+creates Empty in one click; `#new-setlist-template` (Templates) opens the
+three-template dialog and shares propagation/capture lock disabling, the
+Unfiled `aria-disabled` state, and the shared guard helper. Manual desktop QA
+is pending (no desktop session): each template's break skeleton,
+editing/deleting breaks, normal save, and backup/restore round trip.
+
+Reviewed 2026-12-19: UX/UI designer, frontend developer; forked the
+one-click New/Empty path from the separate Templates dialog, applied
+copy/ARIA/docs fixes, re-reviews approved. Deferred minor: the header action
+row can wrap cosmetically around 1241–1270px when both selects hit their
+width cap with the Unfiled hint visible.
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`
