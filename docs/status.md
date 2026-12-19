@@ -266,6 +266,16 @@ commit as each change.
   stagesheet-core` runs without webkit2gtk/gtk/libsoup; bare `cargo test`
   still covers both crates (workspace `default-members`), and CI runs a
   separate GUI-free core-test job alongside the unchanged required check.
+- Storage size benchmark (#8 step 1, 2026-12-19): a measurement-only example
+  (`src-tauri/crates/stagesheet-core/examples/bench_storage.rs`; run from
+  `src-tauri/` via `cargo run --release -p stagesheet-core --example
+  bench_storage`) times `list_songs`/`save_song` at 1k/10k songs and
+  `list_setlists` at 100 setlists against a seeded temp dir. At 10k songs
+  both medians were well under the 50 ms interactive thresholds (list
+  ~3.7 ms, save ~6.6 ms on the bench machine), so the SQLite migration
+  (#8) stays deferred/gated until the measured trigger in the development
+  plan; no production storage change. See `plans/development-plan.md`
+  "Storage benchmark".
 - One-file backup/restore of artists, the whole song library, every setlist,
   and the referenced logo images as a versioned JSON envelope
   (`schema_version: 2`), from a Backup section on the landing card (Back up /
