@@ -75,6 +75,8 @@ let logoSrc: string | null = null;
 let logoPreviewIsLocal = false;
 /** Stored logo file currently shown by `logoSrc`; drives resolution refreshes. */
 let loadedLogoFileName: string | null = null;
+/** Latest stored-logo load failure; appended to non-error statuses until cleared. */
+let logoPreviewError: string | null = null;
 let logoRequestId = 0;
 let statusTimer: number | undefined;
 /** Library view controls. In-memory only: sorting/filtering never dirties a setlist. */
@@ -102,6 +104,8 @@ const landingTransientLogos = new Set<string>();
 let landingBusy = false;
 /** True while a landing logo upload/import is in flight. */
 let landingLogoBusy = false;
+/** True while enterScope awaits the first preview logo before hiding landing. */
+let enteringScope = false;
 /**
  * Typed-but-unsubmitted name from the landing create form, stashed before
  * every card rebuild so management renders (edit start/cancel, delete, save)
@@ -171,6 +175,8 @@ let artistLogoBusy = false;
 let artistDeleting = false;
 /** Session cache of blob URLs for artist thumbnails, keyed by stored file name. */
 const artistThumbUrls = new Map<string, string>();
+/** Per-file generation bumped on prune so stale in-flight reads cannot re-cache. */
+const artistThumbGenerations = new Map<string, number>();
 
 /** Scope value selecting the Unfiled bucket (songs/setlists with no live artist). */
 const UNFILED_SCOPE = "__unfiled__";
@@ -1332,10 +1338,13 @@ async function deleteCurrent(): Promise<void> {
   if (!current || captureGuard()) return;
 
   const persisted = setlists.some((setlist) => setlist.id === current?.id);
-  const message = persisted
-    ? `Delete “${current.title}”? This cannot be undone.`
-    : "Discard this unsaved setlist?";
-  if (!window.confirm(message)) return;
+  const pristineBlank = !persisted && isPristineBlankDraft(current);
+  if (!pristineBlank) {
+    const message = persisted
+      ? `Delete “${current.title}”? This cannot be undone.`
+      : "Discard this unsaved setlist?";
+    if (!window.confirm(message)) return;
+  }
 
   const persistedVersion = setlists.find((setlist) => setlist.id === current?.id);
   if (persisted) {
@@ -2028,6 +2037,7 @@ function blockDuringPropagation(): boolean {
  * omits an edit that is visible in the UI.
  */
 async function backUpLibrary(): Promise<void> {
+  if (enteringScope) return;
   if (exporting) {
     setStatus("Export in progress — wait for it to finish before backing up.", "info");
     return;
@@ -2094,6 +2104,7 @@ async function backUpLibrary(): Promise<void> {
  * overwritten; nothing is deleted. Malformed records are skipped and reported.
  */
 async function restoreLibrary(): Promise<void> {
+  if (enteringScope) return;
   if (exporting) {
     setStatus("Export in progress — wait for it to finish before restoring.", "info");
     return;
@@ -2822,8 +2833,40 @@ async function offerSetlistSongPropagation(
   }
 }
 
+/**
+ * True for a never-persisted, completely untouched blank draft (including New
+ * and empty-scope drafts). Switching away or unloading it loses no user work.
+ */
+function isPristineBlankDraft(setlist: Setlist | null): boolean {
+  if (!setlist) return false;
+  if (setlists.some((entry) => entry.id === setlist.id)) return false;
+  const options = withSheetDefaults(setlist.sheet_options);
+  const title = setlist.title.trim();
+  return (
+    (title === "" || title === "Untitled setlist") &&
+    !setlist.venue?.trim() &&
+    !setlist.date &&
+    setlist.items.length === 0 &&
+    setlist.logo.file_name === null &&
+    !setlistLogoBusy &&
+    !logoPreviewIsLocal &&
+    pendingLogoRemovals.size === 0 &&
+    setlist.logo.width_mm === DEFAULT_LOGO_WIDTH_MM &&
+    setlist.logo.alignment === "Center" &&
+    options.show_key &&
+    options.show_tuning &&
+    options.show_tempo &&
+    options.show_duration &&
+    options.show_comment &&
+    withPageModeDefaults(setlist.page_mode) === DEFAULT_PAGE_MODE &&
+    normalizeTargetRuntimeSecs(setlist.target_runtime_secs) === null &&
+    normalizeArtistId(setlist.artist_id) === (activeScopeArtist()?.id ?? null)
+  );
+}
+
 function confirmDiscard(): boolean {
   if (!dirty) return true;
+  if (isPristineBlankDraft(current)) return true;
   return window.confirm("Discard unsaved changes to this setlist?");
 }
 
@@ -2849,7 +2892,7 @@ function unfiledSaveGuidance(action: "backing up" | "printing" | "duplicating"):
  * covers all of them, not just the setlist.
  */
 function hasUnsavedWork(): boolean {
-  if (dirty) return true;
+  if (dirty && !isPristineBlankDraft(current)) return true;
   if (choiceDialogOpen) return true;
   if (propagationBusy) return true;
   if (pendingPaste) return true;
@@ -2992,6 +3035,7 @@ function reselectCurrentInScope(): void {
  * discard of a dirty editor) before the scope changes.
  */
 async function switchScope(next: string): Promise<void> {
+  if (enteringScope) return;
   if (blockDuringPropagation()) {
     renderScopePicker();
     return;
@@ -6453,6 +6497,10 @@ function artistOption(value: string, label: string): HTMLOptionElement {
  */
 function pruneArtistThumbUrl(fileName: string | null | undefined): void {
   if (!fileName) return;
+  artistThumbGenerations.set(
+    fileName,
+    (artistThumbGenerations.get(fileName) ?? 0) + 1,
+  );
   const url = artistThumbUrls.get(fileName);
   if (url) {
     URL.revokeObjectURL(url);
@@ -6467,10 +6515,16 @@ function pruneArtistThumbUrl(fileName: string | null | undefined): void {
  */
 async function warmArtistThumbUrl(fileName: string | null | undefined): Promise<void> {
   if (!fileName || artistThumbUrls.has(fileName)) return;
+  const generation = artistThumbGenerations.get(fileName) ?? 0;
 
   let url: string | null = null;
   try {
     url = await storedLogoUrl(fileName);
+    if ((artistThumbGenerations.get(fileName) ?? 0) !== generation) {
+      URL.revokeObjectURL(url);
+      url = null;
+      return;
+    }
     // A render may have cached the same file while this read was in flight.
     const existing = artistThumbUrls.get(fileName);
     if (existing) {
@@ -6506,13 +6560,30 @@ function buildArtistThumb(artist: Artist): HTMLSpanElement {  const thumb = el("
     return thumb;
   }
 
+  const generation = artistThumbGenerations.get(fileName) ?? 0;
   void storedLogoUrl(fileName)
     .then((url) => {
+      if ((artistThumbGenerations.get(fileName) ?? 0) !== generation) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      const existing = artistThumbUrls.get(fileName);
+      if (existing) {
+        URL.revokeObjectURL(url);
+        if (image.isConnected) image.src = existing;
+        return;
+      }
       artistThumbUrls.set(fileName, url);
       if (image.isConnected) image.src = url;
     })
     .catch(() => {
+      if ((artistThumbGenerations.get(fileName) ?? 0) !== generation) return;
       if (!image.isConnected) return;
+      const existing = artistThumbUrls.get(fileName);
+      if (existing) {
+        image.src = existing;
+        return;
+      }
       image.remove();
       thumb.classList.add("is-empty");
       thumb.setAttribute("aria-hidden", "true");
@@ -6531,6 +6602,10 @@ function buildArtistThumb(artist: Artist): HTMLSpanElement {  const thumb = el("
  * screen until it is resolved).
  */
 function startArtistEdit(artistId: string): void {
+  if (enteringScope) {
+    setStatus("Wait for the scope to finish opening.", "info");
+    return;
+  }
   if (blockDuringPropagation()) return;
   if (artistBusy || artistDeleting || landingBusy) {
     setStatus("Wait for the current artist request to finish before editing an artist.", "info");
@@ -7356,6 +7431,10 @@ function handleArtistLogoRemove(): void {
  * records land in the Unfiled scope, never in limbo.
  */
 async function deleteArtist(artist: Artist): Promise<void> {
+  if (enteringScope) {
+    setStatus("Wait for the scope to finish opening.", "info");
+    return;
+  }
   if (artistBusy || artistDeleting || landingBusy) {
     setStatus("Wait for the current artist request to finish before deleting an artist.", "info");
     return;
@@ -7535,9 +7614,14 @@ function clearArtistDraftForDeletedArtist(artistId: string, editingThis: boolean
  * selects the first in-scope setlist (or a blank scope draft).
  */
 async function enterScope(id: string): Promise<void> {
+  if (enteringScope) return;
   if (blockDuringPropagation()) return;
   if (artistBusy) {
     setStatus("Wait for the current artist request to finish before entering a scope.", "info");
+    return;
+  }
+  if (landingLogoBusy || artistLogoBusy) {
+    setStatus("Wait for the logo import to finish before entering.", "info");
     return;
   }
   if (id !== UNFILED_SCOPE && !artists.some((artist) => artist.id === id)) return;
@@ -7555,25 +7639,39 @@ async function enterScope(id: string): Promise<void> {
   if (captureGuard()) return;
   if (dirty && !confirmDiscard()) return;
 
-  if (landingLogoFile) landingTransientLogos.add(landingLogoFile);
-  landingLogoFile = null;
-  discardLandingTransientLogos();
-  landingShowCreate = false;
-  landingVisible = false;
-  activeArtistId = id;
-  hidePastePreview();
-
-  pendingLogoRemovals.clear();
-  clearLogoPreview();
-  const inScope = setlists.filter((setlist) => setlistInScope(setlist));
-  current = inScope[0] ? cloneSetlist(inScope[0]) : blankDraftForScope();
-  dirty = inScope.length === 0;
-  renderAll();
-  // Also for a dirty blank draft: the new scope's artist image must show.
-  if (backendAvailable) {
-    await loadLogoForCurrent();
+  enteringScope = true;
+  landingCard.setAttribute("aria-busy", "true");
+  for (const control of landingCard.querySelectorAll<
+    HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+  >("button, input, select, textarea")) {
+    control.disabled = true;
   }
-  fitPreview();
+  try {
+    if (landingLogoFile) landingTransientLogos.add(landingLogoFile);
+    landingLogoFile = null;
+    discardLandingTransientLogos();
+    landingShowCreate = false;
+    activeArtistId = id;
+    hidePastePreview();
+
+    pendingLogoRemovals.clear();
+    clearLogoPreview();
+    const inScope = setlists.filter((setlist) => setlistInScope(setlist));
+    current = inScope[0] ? cloneSetlist(inScope[0]) : blankDraftForScope();
+    dirty = inScope.length === 0;
+    // Resolve the first preview logo while the landing overlay still covers the
+    // workspace, so create→enter never paints a placeholder frame underneath.
+    if (backendAvailable) {
+      await loadLogoForCurrent();
+    }
+    landingVisible = false;
+    renderAll();
+    fitPreview();
+  } finally {
+    enteringScope = false;
+    landingCard.removeAttribute("aria-busy");
+    if (landingVisible) renderLanding();
+  }
 
   const scope = activeScopeArtist();
   if (scope) await maybeOfferUnfiledAssignment(scope);
@@ -7584,6 +7682,10 @@ async function enterScope(id: string): Promise<void> {
 
 /** Closes a reopened landing page without leaving the active scope. */
 function closeLanding(): void {
+  if (enteringScope) {
+    setStatus("Wait for the scope to finish opening.", "info");
+    return;
+  }
   if (activeArtistId === null) return;
   if (blockDuringPropagation()) return;
   if (artistBusy || landingBusy) {
@@ -8131,6 +8233,7 @@ async function handleLandingCreate(
   nameInput: HTMLInputElement,
   submit: HTMLButtonElement,
 ): Promise<void> {
+  if (enteringScope) return;
   if (blockDuringPropagation()) return;
   if (landingBusy) return;
   if (landingLogoBusy) {
@@ -8357,7 +8460,7 @@ async function handleLogoFile(): Promise<void> {
   }
 }
 
-function handleLogoRemove(): void {
+async function handleLogoRemove(): Promise<void> {
   if (!current) return;
   if (setlistLogoBusy) {
     setStatus("Wait for the logo import to finish.", "info");
@@ -8390,10 +8493,15 @@ function handleLogoRemove(): void {
   markDirty();
   // With no own logo the preview may now fall back to the artist's logo at the
   // setlist's own width/alignment (Feature 29); the per-setlist size survives.
-  void refreshLogoIfChanged();
+  const owner = current;
+  await refreshLogoIfChanged();
+  if (current !== owner) return;
   // Remove disables itself once there is no own logo; leaving focus on the
-  // disabled button would drop it to <body>. Move it to the upload control.
-  logoFileInput.focus();
+  // disabled button would drop it to <body>. Move it to the upload control
+  // unless the user deliberately focused something else during the read.
+  if (isPageFocusLost() || document.activeElement === logoRemoveButton) {
+    logoFileInput.focus();
+  }
   setStatus(fileName ? "Logo removed — save to apply." : "Logo removed.");
 }
 
@@ -8482,9 +8590,11 @@ async function loadLogoForCurrent(): Promise<void> {
     logoSrc = url;
     logoPreviewIsLocal = false;
     loadedLogoFileName = fileName;
+    logoPreviewError = null;
   } catch (error) {
     if (request === logoRequestId) {
-      setStatus(`Could not load logo: ${describeError(error)}`, "error");
+      logoPreviewError = `Could not load logo: ${describeError(error)}`;
+      setStatus(logoPreviewError, "error");
     }
   }
   renderSheet();
@@ -8505,13 +8615,17 @@ async function refreshLogoIfChanged(): Promise<void> {
   // the already-loaded one, a stale in-flight read must not land afterwards.
   logoRequestId += 1;
   const request = logoRequestId;
-  if (logoPreviewIsLocal) return;
+  if (logoPreviewIsLocal) {
+    logoPreviewError = null;
+    return;
+  }
   const fileName = resolvedSetlistLogo()?.file_name ?? null;
 
   // Check the empty resolution before the equality shortcut: Remove can clear
   // `logoPreviewIsLocal` while a local upload blob is still the displayed
   // `logoSrc`, and `null === loadedLogoFileName` would otherwise keep it.
   if (!fileName || !backendAvailable) {
+    logoPreviewError = null;
     if (logoSrc) {
       clearLogoPreview();
       renderLogoControls();
@@ -8519,7 +8633,10 @@ async function refreshLogoIfChanged(): Promise<void> {
     }
     return;
   }
-  if (fileName === loadedLogoFileName) return;
+  if (fileName === loadedLogoFileName) {
+    logoPreviewError = null;
+    return;
+  }
 
   let url: string | null = null;
   try {
@@ -8533,15 +8650,16 @@ async function refreshLogoIfChanged(): Promise<void> {
     url = null;
     logoPreviewIsLocal = false;
     loadedLogoFileName = fileName;
+    logoPreviewError = null;
     if (previous) URL.revokeObjectURL(previous);
   } catch (error) {
     if (request !== logoRequestId) return;
     // The old image no longer matches the resolved file: clear truthfully and
-    // report through the normal status path.
+    // remember the failure for the caller's terminal status.
     clearLogoPreview();
     renderLogoControls();
     renderSheet();
-    setStatus(`Could not load logo: ${describeError(error)}`, "error");
+    logoPreviewError = `Could not load logo: ${describeError(error)}`;
     return;
   }
 
@@ -8567,6 +8685,7 @@ function clearLogoPreview(): void {
   }
   logoPreviewIsLocal = false;
   loadedLogoFileName = null;
+  logoPreviewError = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -8585,6 +8704,12 @@ function setStatus(
   kind: "info" | "success" | "error" | "warning" = "info",
   timeoutMs = 5000,
 ): void {
+  // A logo preview failure stays visible on top of later non-error outcomes
+  // until a successful logo load clears it.
+  if (logoPreviewError && kind !== "error") {
+    message = `${message} ${logoPreviewError}`;
+    kind = "error";
+  }
   statusEl.textContent = message;
   statusEl.dataset.kind = kind;
 

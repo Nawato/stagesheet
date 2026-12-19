@@ -2605,6 +2605,56 @@ live-region announcement (pre-existing #31 pattern; save status announces it);
 missing-record fallback drops focus on re-render (rare record-disappears path);
 desktop manual QA pending.
 
+## Feature 27 polish follow-ups (issue #19) — Done (desktop QA pending)
+
+Four waived Feature 27 items resolved:
+- **Refresh errors followed by success status (fixed):** stored-logo load
+  failures are remembered in `logoPreviewError` (cleared by a successful load,
+  no-logo resolution, clear, or local preview). `setStatus()` appends that
+  warning to every non-error outcome with error kind, so downstream statuses
+  (propagation offers, backup, File under…, duplicate, artist pin/delete,
+  logo Remove/Reset) cannot hide it behind a success line; load failures set
+  it and direct error statuses avoid duplication.
+- **Thumbnail cache race (fixed):** `buildArtistThumb()` / `warmArtistThumbUrl()`
+  re-check `artistThumbUrls` before caching and revoke duplicate URLs; a
+  per-file prune generation (`artistThumbGenerations`) makes reads started
+  before `pruneArtistThumbUrl()` discard their result instead of repopulating a
+  deleted/replaced file’s blob URL (success and catch paths).
+- **Untouched blank draft dirty prompt (fixed):** `isPristineBlankDraft()`
+  recognizes never-persisted drafts with untouched defaults (title empty or
+  `Untitled setlist`, no venue/date/items/logo, no logo import busy/local
+  preview/pending removals, default geometry/sheet options/page mode/no
+  target, artist matching the active scope). `confirmDiscard()`,
+  `hasUnsavedWork()`, and `deleteCurrent()` skip prompts only for those; any
+  field/logo/item change still prompts normally.
+- **Create→enter placeholder frame (fixed):** `enterScope()` awaits
+  `loadLogoForCurrent()` before hiding the landing overlay and rendering the
+  workspace, with an `enteringScope` lock that sets `aria-busy`, disables
+  landing controls, and refuses re-entry/edit/delete/close/backup/restore/
+  create/switch while in flight; the finally path re-renders landing on
+  failure. Desktop visual confirmation remains pending (no desktop session).
+
+Manual desktop QA pending (refresh-warning visibility on backup/propagation,
+blank-draft switch/beforeunload/Discard, thumbnail prune race, create→enter
+visual check); `npm run build` and `cargo test` (no Rust change).
+
+### Shipped notes
+
+The `enteringScope` lock releases before the post-entry unfiled-assignment
+offer (workspace interactive during that loop), and `enterScope` refuses while
+a landing/artist logo import is in flight. `handleLogoRemove` awaits the
+fallback refresh but guards its focus/status against a changed setlist context
+and avoids stealing deliberate focus.
+
+Reviewed 2026-12-19: UX/UI designer, frontend developer; fixed persistent
+refresh-warning status merging, `enteringScope` busy lock/guards, blank-draft
+logo-state predicate + blank Discard, thumbnail prune generations, stale
+Remove continuation, and docs; re-reviews approved. Waived/deferred: direct
+error-kind statuses prioritize their own error over a concurrent logo warning
+(logo warning stays pending for the next non-error status); no spoken
+“Opening…” announcement during the short local logo read (desktop QA item);
+desktop QA pending so #19 stays open.
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`

@@ -508,7 +508,19 @@ model fields are snake_case.
   (`enterScope`, `switchScope`, `init`), New, Delete/Discard, restore, and
   the `File under…`/reselect path await `loadLogoForCurrent()` whenever the
   backend is available — including dirty blank drafts pre-assigned to an
-  artist, which show the artist image at the setlist's own geometry. Artist
+  artist, which show the artist image at the setlist's own geometry.
+  `enterScope` resolves the logo before hiding the landing overlay under an
+  `enteringScope` lock (`aria-busy`, disabled landing controls, guards against
+  re-entry/edit/delete/close/backup/restore/create/switch) so the
+  create→enter transition does not flash the placeholder. Stored-logo load
+  failures are remembered in `logoPreviewError` and `setStatus()` appends that
+  warning with error kind to every later non-error status until a successful
+  load/no-logo/clear/local preview, so downstream outcomes never hide it.
+  A never-persisted untouched blank draft (including no in-flight logo
+  import/local preview/pending removal) skips the discard/`beforeunload`/blank
+  Discard prompt (`isPristineBlankDraft()`); any edit still prompts. Lazy and
+  warmed artist thumbnails re-check the warm cache, revoke duplicate blob
+  URLs, and discard reads invalidated by `pruneArtistThumbUrl()`. Artist
   create warms the saved `file_name` thumbnail blob URL before entering the
   scope; Edit saves prune the replaced/removed thumbnail, warm the saved
   one, recompute the showing line, and await `refreshLogoIfChanged()`

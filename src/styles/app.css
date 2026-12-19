@@ -1924,6 +1924,10 @@ input[type="file"]::file-selector-button {
   display: none;
 }
 
+.landing-card[aria-busy="true"] {
+  cursor: progress;
+}
+
 .landing-card {
   display: flex;
   flex-direction: column;

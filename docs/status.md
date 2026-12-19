@@ -90,6 +90,16 @@ commit as each change.
   an ordinary dirty draft; cancel/Escape creates nothing; both buttons are
   unavailable in the Unfiled scope. The same modal shell now backs the #29
   lookup dialog. No model/storage/schema change; desktop QA pending.
+- Feature 27 polish follow-ups (#19, desktop QA pending): stored-logo load
+  failures live in `logoPreviewError` and `setStatus()` appends them with error
+  kind to later non-error statuses until cleared, so downstream outcomes never
+  overwrite refresh warnings; lazy/warmed artist thumbnails re-check the cache,
+  revoke duplicates, and use per-file prune generations to discard stale reads;
+  `isPristineBlankDraft()` (including no in-flight logo/preview/pending removal)
+  suppresses discard/`beforeunload`/blank-Discard prompts only for untouched
+  never-persisted drafts; `enterScope()` waits for the first logo under an
+  `enteringScope` busy lock before hiding the landing overlay, avoiding the
+  create→enter placeholder frame. Desktop QA pending.
 - Move songs between artists (#13): the inline library editor's Artist
   dropdown works in artist scopes too (all live artists, no `No artist`/legacy
   keep-text option), saving through the normal `save_song` path with mandatory
@@ -377,8 +387,9 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
 - Also tracked: auto-update #7, SQLite #8, logo bytes in backups #9, frontend
   test harness #10, undo design #11, S/M/L presets #12, propagation
   follow-ups #14, persistent logo retry #15,
-  dependency-light test crate #17, waived Feature 27 items #19, stale README
-  backup docs #20, a11y conformance target #21, Dependabot #22.
+  dependency-light test crate #17, stale README backup docs #20, a11y
+  conformance target #21, Dependabot #22. Waived Feature 27 items #19 are fixed
+  in code with desktop QA pending (kept open until verified).
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
   #25 preflight, #26 text export, #27 per-song history, #28 capo field, #29
   reverse lookup, #30 date-grouped picker, #31 duplicate-title warning, and
