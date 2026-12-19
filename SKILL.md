@@ -337,7 +337,10 @@ Serde notes:
   originating control on close). Never native `window.confirm`: its
   focus/announcement behaviour is unverified and inconsistent across desktop
   webviews. Message copy stays verbatim (counts and consequences included);
-  the confirm button carries the per-site destructive label.
+  the confirm button carries the per-site destructive label. Persisted
+  setlist delete reads `Delete “<title>”? You can undo this from the status
+  line right after.` for an undoable (filed/dangling) snapshot; unfiled
+  persisted deletes read `… This cannot be undone.` and offer no Undo.
 
 - `Setlist.sheet_options` carries a field-level `#[serde(default)]`; the
   `SheetOptions` struct carries a **container-level** `#[serde(default)]` and a
@@ -418,7 +421,11 @@ Serde notes:
   `remove_logo` deletes a file only when no setlist or artist record references
   it (checked under the write mutex; missing files are success). Setlist/artist
   deletion only schedules `remove_logo`, so an interrupted delete never breaks a
-  still-referenced logo.
+  still-referenced logo. An undoable setlist delete (issue #53) defers that
+  call: the file name rides in the session entry, a consumed undo drops it
+  without calling `remove_logo`, and expiry (scope switch/entry, completed
+  restore) runs it best-effort — the backend reference check above remains
+  the authority at expiry.
 - Content sniffing decides the stored extension (never trust client MIME).
   `import_logo` decodes PNG/JPEG (invalid bodies rejected) and downscales the
   longest edge past `MAX_LOGO_DIMENSION` (1024 px) preserving aspect ratio
