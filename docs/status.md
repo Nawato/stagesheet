@@ -80,7 +80,18 @@ commit as each change.
 - Per-song setlist history: library rows show `in N setlists · last setlist
   <date>` on their own meta line, derived at render from saved setlists by
   song id (unsaved draft excluded, undated setlists count without a date,
-  never labelled "played").
+  never labelled "played"); songs in no saved setlist show `Not in any
+  setlist`.
+- Reverse song lookup (#29): the library history line is a 44px button that
+  opens a modal listing the saved setlists containing the song (title, date
+  when present, resolved artist/`Unfiled` only when it differs from the active
+  scope, `Current` for the open setlist; newest date first, undated last, then
+  title), while songs in none show a muted `Not in any setlist` line.
+  Choosing an entry loads that setlist through the shared picker/loader
+  (propagation/capture guards, dirty-discard confirm, out-of-scope current
+  setlist kept selectable), keeping the active scope and refusing new adds to
+  an out-of-scope setlist; the unsaved draft never counts and no
+  model/storage/schema changed.
 - Duplicate-title warning: adding or renaming a library song to a title
   another song in the destination scope already has shows a persistent
   inline hint plus a warning-kind status — never blocking, silent for
@@ -313,6 +324,6 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   Feature 27 items #19, stale README backup docs #20, a11y conformance target
   #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
-  #25 preflight, #26 text export, #27 per-song history, and #31
-  duplicate-title warning implemented above): capo field #28, reverse song
-  lookup #29, date-grouped setlist picker #30, starter templates #32.
+  #25 preflight, #26 text export, #27 per-song history, #29 reverse lookup,
+  and #31 duplicate-title warning implemented above): capo field #28,
+  date-grouped setlist picker #30, starter templates #32.

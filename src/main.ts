@@ -1026,27 +1026,26 @@ async function startNewSetlist(): Promise<void> {
   }
 }
 
-async function handleSetlistChange(): Promise<void> {
-  if (!current) return;
-  if (blockDuringPropagation()) {
-    setlistSelect.value = current.id;
-    return;
-  }
-  if (captureGuard()) {
-    setlistSelect.value = current.id;
-    return;
-  }
+/**
+ * Shared setlist loader behind the header picker and the song-history dialog
+ * (issue #29): the same propagation/capture guards and dirty discard guard,
+ * then a clone of the cached setlist becomes the draft. The lookup searches
+ * the whole saved cache, not the picker's scoped options, so a cross-scope
+ * guest setlist loads exactly like the header path loads it — the scope
+ * itself never changes, and `renderSetlistSelect` keeps the out-of-scope
+ * current setlist selectable. Returns true only when a different setlist was
+ * loaded; a missing id, the already-open setlist, a guard, or a declined
+ * discard all return false with the draft untouched.
+ */
+async function loadSetlistById(id: string): Promise<boolean> {
+  if (!current) return false;
+  if (blockDuringPropagation()) return false;
+  if (captureGuard()) return false;
 
-  const next = setlists.find((setlist) => setlist.id === setlistSelect.value);
-  if (!next || next.id === current.id) {
-    setlistSelect.value = current.id;
-    return;
-  }
+  const next = setlists.find((setlist) => setlist.id === id);
+  if (!next || next.id === current.id) return false;
 
-  if (!confirmDiscard()) {
-    setlistSelect.value = current.id;
-    return;
-  }
+  if (!confirmDiscard()) return false;
 
   pendingLogoRemovals.clear();
   clearLogoPreview();
@@ -1056,6 +1055,15 @@ async function handleSetlistChange(): Promise<void> {
   renderAll();
   await loadLogoForCurrent();
   fitPreview();
+  return true;
+}
+
+async function handleSetlistChange(): Promise<void> {
+  if (!current) return;
+  const loaded = await loadSetlistById(setlistSelect.value);
+  if (!loaded) {
+    setlistSelect.value = current.id;
+  }
 }
 
 /** Backend/validation message from the last failed `saveCurrent`, if any. */
@@ -3345,13 +3353,16 @@ function compareLibrarySongs(left: Song, right: Song, sort: SongSortKey): number
 interface SongSetlistHistory {
   count: number;
   latestDate: string | null;
+  /** Cached setlists containing the song (one entry per setlist). */
+  setlists: Setlist[];
 }
 
 /**
  * Per-song setlist history derived from the saved setlists cache only (never
- * the open draft): how many cached setlists contain the song id, and the
- * latest date among them. Matching is by `Song.id` only; undated setlists
- * count but contribute no date.
+ * the open draft): how many cached setlists contain the song id, the latest
+ * date among them, and the setlists themselves for the issue #29 reverse
+ * lookup. Matching is by `Song.id` only, deduped per setlist; undated
+ * setlists count but contribute no date.
  */
 function buildSongSetlistHistories(): Map<string, SongSetlistHistory> {
   const histories = new Map<string, SongSetlistHistory>();
@@ -3362,11 +3373,16 @@ function buildSongSetlistHistories(): Map<string, SongSetlistHistory> {
     }
     const date = setlist.date?.trim() || null;
     for (const songId of songIds) {
-      const history = histories.get(songId) ?? { count: 0, latestDate: null };
+      const history = histories.get(songId) ?? {
+        count: 0,
+        latestDate: null,
+        setlists: [],
+      };
       history.count += 1;
       if (date && (!history.latestDate || date > history.latestDate)) {
         history.latestDate = date;
       }
+      history.setlists.push(setlist);
       histories.set(songId, history);
     }
   }
@@ -3381,6 +3397,235 @@ function formatSongSetlistHistory(
   const count = `in ${history.count} ${history.count === 1 ? "setlist" : "setlists"}`;
   const date = history.latestDate ? formatGigDate(history.latestDate) : null;
   return date ? `${count} · last setlist ${date}` : count;
+}
+
+/**
+ * Reverse-lookup order (issue #29): most-recent date first (`YYYY-MM-DD`
+ * strings compare chronologically), undated setlists last, then title
+ * A–Z, then id — so equal date+title pairs still have a stable order.
+ */
+function sortSetlistsContainingSong(containing: readonly Setlist[]): Setlist[] {
+  return [...containing].sort((left, right) => {
+    const leftDate = left.date?.trim() || null;
+    const rightDate = right.date?.trim() || null;
+    if (leftDate && !rightDate) return -1;
+    if (!leftDate && rightDate) return 1;
+    if (leftDate && rightDate && leftDate !== rightDate) {
+      return leftDate < rightDate ? 1 : -1;
+    }
+    const byTitle = displaySetlistTitle(left).localeCompare(displaySetlistTitle(right));
+    if (byTitle !== 0) return byTitle;
+    return left.id.localeCompare(right.id);
+  });
+}
+
+/**
+ * Entry sub-line: the formatted date when present, the resolved artist (or
+ * "Unfiled") only when the setlist differs from the active scope, and
+ * "Current" for the open setlist.
+ */
+function formatSongSetlistEntryMeta(setlist: Setlist): string | null {
+  const artist = findArtistById(artists, normalizeArtistId(setlist.artist_id));
+  const artistPart = artist
+    ? artist.id !== activeArtistId
+      ? artistLabel(artist)
+      : null
+    : isUnfiledScope()
+      ? null
+      : "Unfiled";
+  const parts = [
+    formatGigDate(setlist.date?.trim() || null),
+    artistPart,
+    current?.id === setlist.id ? "Current" : null,
+  ].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/**
+ * Issue #29 list dialog: a sibling of `showChoiceDialog` with the same
+ * inert/focus machinery (background inert outside `.app-shell`, focus
+ * trapped inside, Escape = Close, focus restored on settle) because it
+ * counts as unsaved work through `choiceDialogOpen` while open. Resolves
+ * with the chosen setlist id, or null on Close/Escape. Entry buttons are
+ * created before the settle closure exists, so clicks go through the
+ * `settleDialog` holder assigned inside the promise executor.
+ */
+function showSongSetlistsDialog(
+  song: Song,
+  entries: Setlist[],
+  restoreFocus: () => void,
+): Promise<string | null> {
+  if (choiceDialogOpen) return Promise.resolve(null);
+  choiceDialogOpen = true;
+
+  let settleDialog: ((id: string | null) => void) | null = null;
+
+  const titleId = "song-setlists-dialog-title";
+  const overlay = el("div", "choice-overlay");
+  const dialog = el("div", "choice-dialog");
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-labelledby", titleId);
+
+  const heading = el("h2", undefined, `Setlists containing “${song.title}”`);
+  heading.id = titleId;
+
+  const list = el("ul", "song-setlist-list");
+  for (const setlist of entries) {
+    const button = el("button", "song-setlist-entry");
+    button.type = "button";
+    if (current?.id === setlist.id) {
+      button.setAttribute("aria-current", "true");
+    }
+    button.append(el("span", "song-setlist-entry-title", displaySetlistTitle(setlist)));
+    const meta = formatSongSetlistEntryMeta(setlist);
+    if (meta) {
+      button.append(el("span", "song-setlist-entry-meta", meta));
+    }
+    button.addEventListener("click", () => settleDialog?.(setlist.id));
+    const item = el("li");
+    item.append(button);
+    list.append(item);
+  }
+
+  const actions = el("div", "choice-dialog-actions");
+  const closeButton = el("button", "btn", "Close");
+  closeButton.type = "button";
+  closeButton.addEventListener("click", () => settleDialog?.(null));
+  actions.append(closeButton);
+
+  dialog.append(heading, list, actions);
+  overlay.append(dialog);
+
+  for (const node of document.querySelectorAll(".app-shell > header, .app-shell > main")) {
+    node.setAttribute("inert", "");
+  }
+  if (landingVisible) landingOverlay.setAttribute("inert", "");
+  document.body.append(overlay);
+
+  return new Promise<string | null>((resolve) => {
+    let settled = false;
+    let chosenId: string | null = null;
+
+    const focusableButtons = (): HTMLButtonElement[] =>
+      Array.from(dialog.querySelectorAll<HTMLButtonElement>("button")).filter(
+        (button) => !button.disabled,
+      );
+
+    const finish = (): void => {
+      choiceDialogOpen = false;
+      document.removeEventListener("keydown", handleKeydown);
+      document.removeEventListener("focusin", handleFocusIn);
+      overlay.remove();
+      landingOverlay.removeAttribute("inert");
+      // Restores the normal header/main state; when the landing overlay is
+      // still visible it keeps them inert.
+      syncLandingInert();
+      try {
+        restoreFocus();
+      } finally {
+        resolve(chosenId);
+      }
+    };
+
+    const settle = (id: string | null): void => {
+      if (settled) return;
+      settled = true;
+      chosenId = id;
+      overlay.classList.add("is-closing");
+
+      const reducedMotion =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.setTimeout(finish, reducedMotion ? 0 : 110);
+    };
+    settleDialog = settle;
+
+    const handleKeydown = (event: KeyboardEvent): void => {
+      if (settled) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        settle(null);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const buttons = focusableButtons();
+      if (buttons.length === 0) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    const handleFocusIn = (event: FocusEvent): void => {
+      if (settled) return;
+      if (event.target instanceof Node && overlay.contains(event.target)) return;
+      focusableButtons()[0]?.focus();
+    };
+
+    // No backdrop close: a backdrop press only keeps focus inside the dialog.
+    overlay.addEventListener("pointerdown", (event) => {
+      if (event.target !== overlay) return;
+      event.preventDefault();
+      focusableButtons()[0]?.focus();
+    });
+    document.addEventListener("keydown", handleKeydown);
+    document.addEventListener("focusin", handleFocusIn);
+
+    focusableButtons()[0]?.focus();
+  });
+}
+
+/**
+ * Issue #29 opener behind the library history button. Re-derives the history
+ * at activation so a stale row (cache changed without a re-render) syncs via
+ * `renderLibrary` instead of opening an empty dialog. The chosen setlist
+ * loads through the shared picker loader; a refused load (dirty discard
+ * declined, guards, missing cache entry, or the already-open setlist)
+ * leaves the draft untouched and returns focus to the history button, while
+ * a successful load moves focus to the header picker like a picker choice.
+ */
+async function openSongSetlistsDialog(
+  song: Song,
+  historyButton: HTMLButtonElement,
+): Promise<void> {
+  if (landingVisible || choiceDialogOpen) return;
+  if (blockLibraryActionWhileBusy() || captureGuard()) return;
+
+  const restoreHistoryFocus = (): void => {
+    if (historyButton.isConnected) {
+      historyButton.focus();
+    } else {
+      setlistSelect.focus();
+    }
+  };
+
+  const history = buildSongSetlistHistories().get(song.id);
+  const entries = history ? sortSetlistsContainingSong(history.setlists) : [];
+  if (!history || entries.length === 0) {
+    renderLibrary();
+    setStatus(`“${displaySongTitle(song)}” is not in any saved setlist.`, "info");
+    restoreHistoryFocus();
+    return;
+  }
+
+  const chosenId = await showSongSetlistsDialog(song, entries, restoreHistoryFocus);
+  if (!chosenId) return;
+
+  const loaded = await loadSetlistById(chosenId);
+  if (loaded) {
+    setlistSelect.focus();
+  } else {
+    restoreHistoryFocus();
+  }
 }
 
 function buildLibraryRow(song: Song, history: SongSetlistHistory | undefined): HTMLLIElement {
@@ -3407,10 +3652,27 @@ function buildLibraryRow(song: Song, history: SongSetlistHistory | undefined): H
     info.append(el("span", "song-item-meta", metaParts.join(" · ")));
   }
   // History gets its own line: the pane is narrow enough that appending it
-  // to the meta line would ellipsis-truncate the date away.
+  // to the meta line would ellipsis-truncate the date away. With a history
+  // it is a button opening the issue #29 reverse lookup; without one there
+  // is nothing clickable.
   const historyText = formatSongSetlistHistory(history);
-  if (historyText) {
-    info.append(el("span", "song-item-meta", historyText));
+  let historyButton: HTMLButtonElement | null = null;
+  if (history && historyText) {
+    const button = el("button", "song-history-button", historyText);
+    button.type = "button";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.title = historyText;
+    button.setAttribute(
+      "aria-label",
+      `${historyText} — show setlists containing ${song.title}`,
+    );
+    button.addEventListener("click", () => {
+      void openSongSetlistsDialog(song, button);
+    });
+    info.append(button);
+    historyButton = button;
+  } else {
+    info.append(el("span", "song-item-meta", "Not in any setlist"));
   }
 
   const actions = el("div", "song-item-actions");
@@ -3451,6 +3713,7 @@ function buildLibraryRow(song: Song, history: SongSetlistHistory | undefined): H
     copyButton.disabled = true;
     editButton.disabled = true;
     removeButton.disabled = true;
+    if (historyButton) historyButton.disabled = true;
   }
 
   actions.append(addButton, copyButton, editButton, removeButton);
@@ -5747,6 +6010,21 @@ function addSongToSetlist(song: Song): void {
   if (blockLibraryActionWhileBusy()) return;
   if (captureGuard()) return;
   if (!current) return;
+
+  // Reverse lookup (#29) can load a setlist from another artist without
+  // switching scope; adding this scope's library songs to it would mix
+  // libraries, so require the matching scope first.
+  if (!setlistInScope(current)) {
+    const setlistArtist = findArtistById(artists, normalizeArtistId(current.artist_id));
+    const target = setlistArtist
+      ? `the ${artistLabel(setlistArtist)} artist scope`
+      : "the Unfiled scope";
+    setStatus(
+      `This setlist is outside the active scope — switch to ${target} to add songs to it.`,
+      "error",
+    );
+    return;
+  }
 
   // The add gate is inherent now (the scoped library only offers the scope's
   // songs); the refusal stays as a defensive guard for stale-cache edges.

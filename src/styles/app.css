@@ -595,6 +595,46 @@ input[type="file"]::file-selector-button {
   margin-left: auto;
 }
 
+/* Reverse setlist lookup (issue #29): a quiet row trigger sharing the meta
+   line look but keeping a 44px target. */
+.song-history-button {
+  display: inline-block;
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 10px;
+  margin-left: -10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 42px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.song-history-button:hover {
+  border-color: var(--line);
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.song-history-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.song-history-button:disabled:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
 /* Inline library editor: the row wraps so the form sits under its summary. */
 .song-item.is-editing {
   align-items: flex-start;
@@ -1929,6 +1969,7 @@ input[type="file"]::file-selector-button {
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.08;
+  overflow-wrap: anywhere;
 }
 
 .choice-dialog-body {
@@ -1948,6 +1989,51 @@ input[type="file"]::file-selector-button {
 
 .choice-dialog-list li + li {
   margin-top: 6px;
+}
+
+.song-setlist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(50vh, 360px);
+  /* Padding keeps the global focus ring from clipping on the first/last row. */
+  margin: -5px;
+  padding: 5px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.song-setlist-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-tint);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.song-setlist-entry:hover {
+  border-color: var(--line-strong);
+  background: var(--wash);
+}
+
+.song-setlist-entry-title {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.song-setlist-entry-meta {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .choice-dialog-actions {

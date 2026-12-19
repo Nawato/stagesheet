@@ -2348,6 +2348,43 @@ spreads, zero rejection, summary target value, label/hint, docs sync),
 re-reviews approved; waived: stale invalid feedback, rounded-vs-precise
 formatting, switch-discard of invalid target text (reasons above).
 
+## Reverse song lookup (issue #29) — Done
+
+Frontend-only extension of per-song setlist history: a library row's history
+line becomes a 44px dialog trigger listing every saved setlist whose items
+contain that `Song.id` (id equality only; the unsaved draft never counts).
+Entries show title, the gig date when present, and the resolved artist when it
+differs from the active scope; order is newest dated month/day first, undated
+setlists last, then title A–Z and id. Songs with no saved setlist show a
+muted `Not in any setlist` line. Choosing an entry loads it through the same
+loader as the header picker (propagation/capture guards, dirty-discard
+confirm, cross-scope lookup without changing the scope, an out-of-scope
+current setlist staying selectable). The list dialog reuses the safe-default
+modal machinery (inert background, focus trap, Escape/Close, focus restore,
+counts as unsaved work while open); no model/storage/backup/schema change.
+
+### Shipped notes
+
+- `loadSetlistById()` is the shared header/history loader; the history dialog
+  shows a fresh list derived at activation (a stale/empty cache re-renders
+  the library instead of opening an empty dialog and announces the empty
+  state).
+- Entry metadata uses the live artist record only when its id differs from
+  `activeArtistId` (resolved artist, never legacy text), labels
+  unfiled/dangling setlists `Unfiled` outside the Unfiled scope, and marks the
+  open setlist `Current`. Because cross-scope lookup keeps the active scope,
+  adding library songs to an out-of-scope current setlist is refused with a
+  scope-switch status.
+- Empty state: songs not in saved setlists show a muted non-interactive
+  `Not in any setlist` line; a stale dialog trigger re-renders, announces the
+  empty state, and keeps focus in the library.
+
+Reviewed 2026-12-19: UX/UI designer, frontend developer; fixed focus-ring
+clipping, accessible-name/describedby semantics, Unfiled/Current labels,
+cross-scope Add gate, stale-branch focus/status, and docs sync; re-reviews
+approved. Deferred minor: the list dialog still repeats the choice-dialog
+modal scaffold (extract when the next list dialog lands).
+
 ## Roadmap backlog (prioritized)
 
 > Open items moved to GitHub issues #1-#32 on 2026-12-19 (see `docs/status.md`

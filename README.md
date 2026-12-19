@@ -105,7 +105,13 @@ StageSheet is artist-first:
   (stable id, same validation), and Delete with confirmation. **Paste
   titles** bulk-adds a pasted title list (one per line) after a
   new/already-here preview, in the active artist scope only. Rows also show
-  setlist history (`in N setlists · last setlist …`) from saved setlists.
+  setlist history (`in N setlists · last setlist …`) from saved setlists;
+  activating it lists the saved setlists containing that song (`Song.id`
+  match only) with date, `Current` when open, and resolved artist/`Unfiled`
+  when it differs from the active scope. Choosing one loads it through the
+  normal dirty-guarded switch path while keeping the active scope; adding
+  songs to a cross-scope open setlist is refused until you switch scope.
+  `Not in any setlist` is a muted line for songs not in saved setlists.
   Adding or renaming to a title another song in the scope already has warns
   (inline hint + persistent status) but still saves.
 - Saves require an artist: new songs auto-assign the scope artist, legacy

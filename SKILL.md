@@ -178,6 +178,16 @@ Serde notes:
   failure aborts leaving the source current. Success selects the clean copy
   (stays in scope via the copied artist). No sheet/layout change.
 
+- **Reverse song lookup (#29)**: library rows derive setlist membership from
+  the saved cache by `Song.id` only (unsaved draft excluded); the history line
+  is a dialog trigger (`in N setlists · last setlist …`; songs with none show
+  a muted non-interactive `Not in any setlist` line) listing titles with
+  dates, `Current` for the open setlist, and the resolved artist or `Unfiled`
+  only when it differs from the active scope. Choosing loads through the
+  shared picker loader (propagation/capture guards, dirty-discard confirm,
+  out-of-scope current kept selectable); loading a cross-scope setlist keeps
+  the active scope, and adding library songs to an out-of-scope setlist is
+  refused until the matching scope is selected. No model/storage/IPC change.
 - **Paste bulk add (#23)**: titles-only paste in the library pane (one title
   per line) with a new/already-in-scope preview before writing; writes go
   through the existing `save_song` payload (active scope artist, never
