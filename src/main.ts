@@ -25,7 +25,7 @@ import {
   parseDuration,
   setlistDurationSecs,
 } from "./format";
-import { exportSetlist, exportSetlistText } from "./exporter";
+import { exportSetlist, exportSetlistText, exportVectorPdf } from "./exporter";
 import type { ExportFormat } from "./exporter";
 import { storedLogoUrl } from "./logo";
 import {
@@ -455,6 +455,9 @@ function bindEvents(): void {
       } else if (format === "pdf" || format === "png") {
         closeExportMenu();
         void exportCurrent(format);
+      } else if (format === "pdf-vector") {
+        closeExportMenu();
+        void exportVectorCurrent();
       }
     });
   }
@@ -1847,7 +1850,7 @@ function syncPropagationLock(locked: boolean): void {
  * draft (the same state the preview renders, saved or not). The fit warning
  * reuses the fit the preview hint already applied; it never re-measures.
  */
-function buildPreflightWarnings(setlist: Setlist): string[] {
+function buildPreflightWarnings(setlist: Setlist, vector = false): string[] {
   const warnings: string[] = [];
   const options = withSheetDefaults(setlist.sheet_options);
   const songs: Song[] = [];
@@ -1930,7 +1933,9 @@ function buildPreflightWarnings(setlist: Setlist): string[] {
     );
   }
 
-  if (withPageModeDefaults(setlist.page_mode) === "Single") {
+  // Vector text paginates naturally regardless of page_mode, so the
+  // raster Single-fit warnings do not apply to it.
+  if (!vector && withPageModeDefaults(setlist.page_mode) === "Single") {
     const percent = Math.round(appliedSheetFit * 100);
     if (appliedSheetOverfull) {
       warnings.push(
@@ -1966,9 +1971,9 @@ function buildPreflightWarnings(setlist: Setlist): string[] {
  * true only for the explicit Print/Export anyway action; with no warnings it
  * resolves true without showing anything.
  */
-function showPreflightDialog(action: "print" | "export"): Promise<boolean> {
+function showPreflightDialog(action: "print" | "export", vector = false): Promise<boolean> {
   if (!current) return Promise.resolve(false);
-  const warnings = buildPreflightWarnings(current);
+  const warnings = buildPreflightWarnings(current, vector);
   if (warnings.length === 0) return Promise.resolve(true);
 
   const printing = action === "print";
@@ -2085,6 +2090,84 @@ async function exportCurrent(format: ExportFormat): Promise<void> {
     renderScopePicker();
     // Export prep mutates the sheet's inline styles and table markup; a fresh
     // render restores the preview and re-applies the page-mode fit.
+    renderSheet();
+  }
+}
+
+/**
+ * Opt-in vector PDF export (#54): mirrors `exportCurrent`'s preflight and
+ * lock flow, but the backend typst renderer builds the PDF from the snapshot
+ * — no sheet capture. Vector text always paginates naturally like Multiple
+ * mode, whatever `page_mode` says; the success status states that.
+ */
+async function exportVectorCurrent(): Promise<void> {
+  if (!current || printExportGuard()) return;
+  if (!backendAvailable) {
+    setStatus("Local backend unavailable — export needs the desktop app.", "error");
+    return;
+  }
+
+  // SVG refusal before preflight/locks (exporter keeps the same guard as a
+  // backstop): an SVG user must not click through warnings first.
+  const resolvedLogo = resolveSetlistLogo(current, artists);
+  if (resolvedLogo.file_name && /\.svg$/i.test(resolvedLogo.file_name)) {
+    if (isExportMenuOpen()) closeExportMenu();
+    setStatus(
+      "SVG logos need the raster PDF export — use PDF instead of PDF (vector text).",
+      "error",
+    );
+    return;
+  }
+
+  if (!(await showPreflightDialog("export", true))) {
+    setStatus("Export canceled.");
+    return;
+  }
+
+  renderSheet();
+  exporting = true;
+  if (isExportMenuOpen()) closeExportMenu();
+  syncExportControls(true);
+  syncCaptureLock(true);
+  setStatus("Preparing PDF (vector text) export…");
+
+  const snapshot = cloneSetlist(current);
+
+  try {
+    const outcome = await exportVectorPdf({
+      setlist: snapshot,
+      logo: resolveSetlistLogo(snapshot, artists),
+      openAfterExport: exportOpenAfterInput.checked,
+    });
+
+    if (outcome.status === "canceled") {
+      setStatus("Export canceled.");
+      return;
+    }
+
+    const logoNote = outcome.logoWarning
+      ? ` The logo could not be read, so the export has no logo: ${outcome.logoWarning}`
+      : "";
+    const openNote = outcome.opened
+      ? " Opened in the system viewer."
+      : outcome.openError
+        ? ` The file was saved, but it could not be opened: ${outcome.openError}`
+        : "";
+    const divergenceNote =
+      withPageModeDefaults(snapshot.page_mode) === "Single"
+        ? " Vector text paginates like Multiple mode — Single-page fit is not applied."
+        : "";
+    setStatus(
+      `Exported PDF (vector text): ${baseName(outcome.path)}${logoNote}${openNote}${divergenceNote}`,
+      outcome.openError || outcome.logoWarning ? "error" : "success",
+    );
+  } catch (error) {
+    setStatus(`Export failed: ${describeError(error)}`, "error");
+  } finally {
+    exporting = false;
+    syncExportControls(false);
+    syncCaptureLock(false);
+    renderScopePicker();
     renderSheet();
   }
 }

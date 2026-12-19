@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::error::AppError;
 use crate::models::{Artist, Setlist, Song};
 use crate::storage::Storage;
+use crate::vector_pdf;
 
 #[tauri::command]
 pub async fn list_songs(storage: State<'_, Storage>) -> Result<Vec<Song>, AppError> {
@@ -132,6 +133,28 @@ pub async fn import_logo(
 #[tauri::command]
 pub async fn remove_logo(file_name: String, storage: State<'_, Storage>) -> Result<(), AppError> {
     storage.remove_logo(&file_name).await
+}
+
+/// Opt-in vector PDF export (issue #54): renders the given setlist snapshot
+/// to a selectable-text A4 PDF in Rust. The setlist arrives through the same
+/// serde contract as every other command; the logo bytes are untrusted and
+/// are size-capped, content-sniffed and grayscaled inside
+/// [`vector_pdf::render`] (SVG logos are rejected there). No storage state
+/// is read or written.
+#[tauri::command]
+pub async fn render_vector_pdf(
+    setlist: Setlist,
+    logo_bytes: Option<Vec<u8>>,
+    logo_file_name: Option<String>,
+) -> Result<Vec<u8>, AppError> {
+    let logo = match (logo_bytes, logo_file_name) {
+        (Some(bytes), file_name) => Some((bytes, file_name.unwrap_or_default())),
+        (None, _) => None,
+    };
+    // Typst compilation is synchronous CPU work; keep it off the async workers.
+    tauri::async_runtime::spawn_blocking(move || vector_pdf::render(&setlist, logo))
+        .await
+        .map_err(|error| AppError::InvalidInput(format!("vector PDF render failed: {error}")))?
 }
 
 #[cfg(test)]
