@@ -498,3 +498,69 @@ test("#19 skips discard prompts for untouched blank drafts", async ({ page }) =>
   await expect(page.locator("#setlist-artist-filter")).toHaveValue(ARTIST_B);
   await expect(page.locator("#setlist-title")).toHaveValue("Edited draft");
 });
+
+test("#45 errors announce assertively, repeats re-announce, dirty and scope status", async ({
+  page,
+}) => {
+  await openWithBase(page);
+
+  const status = page.locator("#status");
+  const statusAlert = page.locator("#status-alert");
+  const dirtyBadge = page.locator("#dirty-indicator");
+  await expect(status).toHaveAttribute("role", "status");
+  await expect(status).toHaveAttribute("aria-live", "polite");
+  await expect(statusAlert).toHaveAttribute("role", "alert");
+  await expect(statusAlert).toHaveAttribute("aria-live", "assertive");
+  await expect(dirtyBadge).toHaveAttribute("role", "status");
+  await expect(dirtyBadge).toHaveAttribute("aria-live", "polite");
+
+  // Editing marks dirty: the badge is the (only) polite announcement.
+  await page.locator("#setlist-title").fill("");
+  await expect(dirtyBadge).toBeVisible();
+  await expect(dirtyBadge).toHaveText("Unsaved changes");
+
+  // Saving with no title errors: visible copy stays, AT gets the assertive one.
+  await page.locator("#save-setlist").click();
+  await expect(status).toContainText("Give the setlist a title before saving.");
+  await expect(status).toBeVisible();
+  await expect(status).toHaveAttribute("data-kind", "error");
+  await expect(status).toHaveAttribute("aria-hidden", "true");
+  await expect(statusAlert).toContainText("Give the setlist a title before saving.");
+
+  // An identical repeat clears then re-sets the assertive region (the
+  // mutation sequence screen readers re-announce from).
+  await page.evaluate(() => {
+    const el = document.getElementById("status-alert");
+    const seen: string[] = [el?.textContent ?? ""];
+    (window as any).__statusSeen = seen;
+    if (el) {
+      new MutationObserver(() => seen.push(el.textContent)).observe(el, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    }
+  });
+  await page.locator("#save-setlist").click();
+  await expect
+    .poll(() => page.evaluate(() => ((window as any).__statusSeen as string[]).join("|")))
+    .toContain("||");
+
+  // A success returns to the polite region and empties the assertive one.
+  await page.locator("#setlist-title").fill("Current Gig");
+  await page.locator("#save-setlist").click();
+  await expect(status).toContainText("Saved “Current Gig”");
+  await expect(status).toHaveAttribute("data-kind", "success");
+  await expect(status).not.toHaveAttribute("aria-hidden", /./);
+  await expect(statusAlert).toBeEmpty();
+
+  // Successful scope switches name the new scope; Unfiled names itself.
+  await page.locator("#setlist-artist-filter").selectOption(ARTIST_B);
+  await expect(status).toContainText("Switched to Guest Artist scope.");
+  await expect(status).toHaveAttribute("data-kind", "success");
+  await expect(statusAlert).toBeEmpty();
+
+  await page.locator("#setlist-artist-filter").selectOption("__unfiled__");
+  await expect(status).toContainText("Switched to Unfiled scope.");
+  await expect(status).toHaveAttribute("data-kind", "success");
+});
