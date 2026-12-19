@@ -106,6 +106,8 @@ StageSheet is artist-first:
   titles** bulk-adds a pasted title list (one per line) after a
   new/already-here preview, in the active artist scope only. Rows also show
   setlist history (`in N setlists · last setlist …`) from saved setlists.
+  Adding or renaming to a title another song in the scope already has warns
+  (inline hint + persistent status) but still saves.
 - Saves require an artist: new songs auto-assign the scope artist, legacy
   unfiled records stay listable/restorable until filed (landing offer,
   Unfiled scope, or a setlist's **File under…**). Renaming an artist never

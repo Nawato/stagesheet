@@ -81,6 +81,10 @@ commit as each change.
   <date>` on their own meta line, derived at render from saved setlists by
   song id (unsaved draft excluded, undated setlists count without a date,
   never labelled "played").
+- Duplicate-title warning: adding or renaming a library song to a title
+  another song in the destination scope already has shows a persistent
+  inline hint plus a warning-kind status — never blocking, silent for
+  unchanged/case-only edits, the Duplicate action, and paste.
 - Per-artist workspace scoping with a landing page for artist
   creation/selection/management (name + logo image, or a selection
   list with thumbnails and song/setlist counts plus per-row Edit/Delete and
@@ -309,6 +313,6 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   Feature 27 items #19, stale README backup docs #20, a11y conformance target
   #21, Dependabot #22.
 - Suggested additions (2026-12-19; #23 paste bulk add, #24 runtime target,
-  #25 preflight, #26 text export, and #27 per-song history implemented
-  above): capo field #28, reverse song lookup #29, date-grouped setlist
-  picker #30, duplicate-title warning #31, starter templates #32.
+  #25 preflight, #26 text export, #27 per-song history, and #31
+  duplicate-title warning implemented above): capo field #28, reverse song
+  lookup #29, date-grouped setlist picker #30, starter templates #32.

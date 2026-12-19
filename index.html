@@ -108,7 +108,14 @@
             <h3>Add to library</h3>
             <div class="field">
               <label for="new-song-title">Title</label>
-              <input id="new-song-title" type="text" required autocomplete="off" />
+              <input
+                id="new-song-title"
+                type="text"
+                required
+                autocomplete="off"
+                aria-describedby="new-song-title-hint"
+              />
+              <p id="new-song-title-hint" class="field-hint duplicate-title-hint" hidden></p>
             </div>
             <div class="field" id="new-song-artist-field">
               <label for="new-song-artist">Artist</label>

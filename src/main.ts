@@ -307,6 +307,7 @@ const songCountEl = byId<HTMLSpanElement>("song-count");
 const songForm = byId<HTMLFormElement>("song-form");
 const newSongArtistField = byId<HTMLDivElement>("new-song-artist-field");
 const newSongTitle = byId<HTMLInputElement>("new-song-title");
+const newSongTitleHint = byId<HTMLParagraphElement>("new-song-title-hint");
 const newSongArtist = byId<HTMLSelectElement>("new-song-artist");
 const newSongKey = byId<HTMLInputElement>("new-song-key");
 const newSongTuning = byId<HTMLInputElement>("new-song-tuning");
@@ -550,6 +551,8 @@ function bindEvents(): void {
   songForm.addEventListener("submit", (event) => {
     void handleSongSubmit(event);
   });
+  newSongTitle.addEventListener("input", syncNewSongDuplicateHint);
+  newSongArtist.addEventListener("change", syncNewSongDuplicateHint);
   pasteForm.addEventListener("submit", (event) => {
     reviewPasteTitles(event);
   });
@@ -3264,6 +3267,10 @@ function renderLibrary(): void {
     `${scoped.length} ${scoped.length === 1 ? "song" : "songs"} in this scope`,
   );
 
+  // Library-only cache changes (duplicate/delete/paste) reach here without a
+  // form resync; keep the Add-form duplicate hint in step with the cache.
+  syncNewSongDuplicateHint();
+
   if (ordered.length === 0) {
     songListEl.replaceChildren(el("li", "empty-state", libraryEmptyMessage(query)));
     return;
@@ -4321,6 +4328,60 @@ function bindDragReorder(): void {
 // Song library
 // ---------------------------------------------------------------------------
 
+/**
+ * Non-blocking duplicate-title warning (#31): a trimmed, case-insensitive
+ * title match against a different song id resolved to the same artist as the
+ * song being saved. The destination artist comes from the to-be-saved song
+ * itself (`resolveArtistForSong`), so an artist scope warns within that
+ * artist, while the Unfiled scope warns within the unfiled bucket (resolved
+ * artist null) — or within the picked artist when an Unfiled-scope save files
+ * the song under one. Editing without changing the title (case and
+ * whitespace aside) stays silent, as does a match on the song itself.
+ * Returns null when nothing matches; never blocks the save. `saved` adds the
+ * post-save suffix; pre-save hints omit it.
+ */
+function duplicateTitleWarning(
+  candidate: Pick<Song, "id" | "title" | "artist" | "artist_id">,
+  saved = false,
+): string | null {
+  const key = candidate.title.trim().toLocaleLowerCase();
+  if (!key) return null;
+  const existing = songs.find((song) => song.id === candidate.id);
+  if (existing && existing.title.trim().toLocaleLowerCase() === key) return null;
+  const destination = resolveArtistForSong(candidate, artists);
+  const destinationId = destination?.id ?? null;
+  const matches = songs.filter(
+    (song) =>
+      song.id !== candidate.id &&
+      (resolveArtistForSong(song, artists)?.id ?? null) === destinationId &&
+      song.title.trim().toLocaleLowerCase() === key,
+  );
+  if (matches.length === 0) return null;
+  const first = matches[0].title.trim() || candidate.title.trim();
+  const bucket = destination ? `under ${artistLabel(destination)}` : "in Unfiled";
+  const named =
+    matches.length === 1
+      ? `another song ${bucket} is already titled “${first}”`
+      : `${matches.length} other songs ${bucket} already have the title “${first}”`;
+  return `Warning: ${named}${saved ? " — saved anyway" : ""}.`;
+}
+
+/**
+ * Live pre-save duplicate hint for the Add form (#31). The candidate id ""
+ * never matches a cached song, and `artist` stays null so a stale picker id
+ * resolves to Unfiled, mirroring the submit-time destination.
+ */
+function syncNewSongDuplicateHint(): void {
+  const warning = duplicateTitleWarning({
+    id: "",
+    title: newSongTitle.value,
+    artist: null,
+    artist_id: activeScopeArtist()?.id ?? (newSongArtist.value || null),
+  });
+  newSongTitleHint.hidden = !warning;
+  newSongTitleHint.textContent = warning ?? "";
+}
+
 async function handleSongSubmit(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   if (addingSong) return;
@@ -4375,6 +4436,7 @@ async function handleSongSubmit(event: SubmitEvent): Promise<void> {
     duration_secs: duration,
     notes: trimmedOrNull(newSongNotes.value),
   };
+  const duplicateWarning = duplicateTitleWarning(song, true);
 
   const addFormOwnedFocus =
     addFormOwnsFocus() ||
@@ -4404,11 +4466,12 @@ async function handleSongSubmit(event: SubmitEvent): Promise<void> {
     // A song filed to an artist from the Unfiled scope leaves this scope on
     // save; name the destination so the row's disappearance is expected.
     const filedAway = !scope && selectedArtist;
+    const addedMessage = filedAway
+      ? `Added “${song.title}” to the library, filed under ${artistLabel(selectedArtist)}.`
+      : `Added “${song.title}” to the library.`;
     setStatus(
-      filedAway
-        ? `Added “${song.title}” to the library, filed under ${artistLabel(selectedArtist)}.`
-        : `Added “${song.title}” to the library.`,
-      "success",
+      duplicateWarning ? `${duplicateWarning} ${addedMessage}` : addedMessage,
+      duplicateWarning ? "warning" : "success",
     );
     if (restoreTitleFocus) {
       newSongTitle.focus();
@@ -5158,6 +5221,10 @@ function buildLibraryEditor(
   titleField.element.classList.add("song-editor-wide");
   titleField.input.required = true;
   titleField.input.autocomplete = "off";
+  const titleHint = el("span", "field-hint duplicate-title-hint");
+  titleHint.id = `${libraryEditorId(song.id)}-title-hint`;
+  titleHint.hidden = true;
+  titleField.input.setAttribute("aria-describedby", titleHint.id);
 
   // An artist scope shows the owning artist read-only (moving a song between
   // artists is out of scope); the Unfiled scope restores the dropdown so the
@@ -5197,6 +5264,7 @@ function buildLibraryEditor(
 
   fields.append(
     titleField.element,
+    titleHint,
     artistElement,
     keyField.element,
     tuningField.element,
@@ -5268,6 +5336,33 @@ function buildLibraryEditor(
   updateDraft("bpm", bpmField.input);
   updateDraft("duration", durationField.input);
   updateDraft("notes", notesField.input);
+
+  // Live pre-save duplicate hint (#31), mirroring the submit-time candidate.
+  const syncDuplicateHint = (): void => {
+    const editor = libraryEditor;
+    if (!editor || editor.songId !== song.id) return;
+    const scope = activeScopeArtist();
+    const selected =
+      scope ??
+      (editor.draft.artistId
+        ? (artists.find((artist) => artist.id === editor.draft.artistId) ?? null)
+        : null);
+    const warning = duplicateTitleWarning({
+      id: song.id,
+      title: titleField.input.value,
+      artist: scope
+        ? scope.name.trim()
+        : (selected?.name.trim() ||
+          (editor.draft.keepLegacyArtist
+            ? trimmedOrNull(editor.draft.legacyArtist)
+            : null)),
+      artist_id: (scope ?? selected)?.id ?? null,
+    });
+    titleHint.hidden = !warning;
+    titleHint.textContent = warning ?? "";
+  };
+  titleField.input.addEventListener("input", syncDuplicateHint);
+  artistSelect?.addEventListener("change", syncDuplicateHint);
 
   const actions = el("div", "song-editor-actions");
   const cancelButton = el("button", "btn btn-small", "Cancel");
@@ -5347,6 +5442,7 @@ function buildLibraryEditor(
       duration_secs: duration,
       notes: trimmedOrNull(state.draft.notes),
     };
+    const duplicateWarning = duplicateTitleWarning(edited, true);
 
     const focusTarget =
       form.contains(document.activeElement) && document.activeElement instanceof HTMLElement
@@ -5358,12 +5454,12 @@ function buildLibraryEditor(
     setStatus(`Saving “${edited.title}”…`);
     setLibraryEditorBusy(form, true);
     libraryWritesInFlight += 1;
-    void saveEditedLibrarySong(edited, state, focusTarget)
+    void saveEditedLibrarySong(edited, state, focusTarget, duplicateWarning)
       .catch((error) => {
         // The song save itself is handled inside; this is a last-resort guard
         // for the follow-up offer/render path, which must not reject unseen.
         setStatus(
-          `Updated “${edited.title}” in the library, but could not finish the setlist copy check: ${describeError(error)}.`,
+          `Updated “${edited.title}” in the library, but could not finish the setlist copy check: ${describeError(error)}.${duplicateWarning ? ` ${duplicateWarning}` : ""}`,
           "error",
         );
         if (isPageFocusLost()) focusLibraryEditButton(edited.id);
@@ -5398,6 +5494,7 @@ function buildLibraryEditor(
   });
 
   form.append(fields, actions);
+  syncDuplicateHint();
   setLibraryEditorBusy(form, state.saving);
   return form;
 }
@@ -5411,6 +5508,7 @@ async function saveEditedLibrarySong(
   edited: Song,
   state: LibraryEditorState,
   focusTarget: HTMLElement | null,
+  duplicateWarning: string | null,
 ): Promise<void> {
   let saved: Song;
   try {
@@ -5436,6 +5534,20 @@ async function saveEditedLibrarySong(
   }
   sortSongsByTitle();
 
+  // A duplicate-title warning is announced exactly once, leading the
+  // terminal status in the persistent "warning" kind; error outcomes keep
+  // the error kind (already persistent) with the warning appended.
+  const announce = (message: string, kind: "info" | "success" | "error"): void => {
+    if (!duplicateWarning) {
+      setStatus(message, kind);
+      return;
+    }
+    setStatus(
+      kind === "error" ? `${message} ${duplicateWarning}` : `${duplicateWarning} ${message}`,
+      kind === "error" ? "error" : "warning",
+    );
+  };
+
   const closedEditor = libraryEditor === state;
   if (closedEditor) libraryEditor = null;
   // Decide before the library re-render replaces the focused Save control.
@@ -5445,13 +5557,12 @@ async function saveEditedLibrarySong(
 
   renderLanding();
   renderLibrary();
-  // Make the successful library save visible immediately; a pending
-  // propagation dialog must never sit behind a stale "Saving…" status.
-  setStatus(`Updated “${saved.title}” in the library.`, "success");
 
   // Only a save that actually closed its inline editor may offer propagation;
   // never stack the modal on another draft that somehow took over the row.
+  // This initial status is terminal here, so it carries the warning once.
   if (!closedEditor) {
+    announce(`Updated “${saved.title}” in the library.`, "success");
     return;
   }
 
@@ -5459,9 +5570,20 @@ async function saveEditedLibrarySong(
   const dirtySkipNote = plan.skipped
     ? `Skipped “${displaySetlistTitle(plan.skipped)}”: unsaved changes.`
     : "";
+  const dialogWillFollow =
+    plan.targets.length > 0 &&
+    !hiddenByFilter &&
+    !propagationBlockMessage(saved.title, true);
+
+  if (dialogWillFollow) {
+    // Replace the stale "Saving…" status before the dialog without carrying
+    // the warning; the dialog outcome statuses announce it exactly once.
+    setStatus(`Updated “${saved.title}” in the library.`, "success");
+  }
+  // Otherwise the terminal branch below is the only announcement.
 
   if (plan.targets.length === 0) {
-    setStatus(
+    announce(
       `Updated “${saved.title}” in the library.${dirtySkipNote ? ` ${dirtySkipNote}` : ""}`,
       "success",
     );
@@ -5470,7 +5592,7 @@ async function saveEditedLibrarySong(
   }
 
   if (hiddenByFilter) {
-    setStatus(
+    announce(
       `Saved “${saved.title}” here only — clear search to review other copies.`,
       "info",
     );
@@ -5480,7 +5602,7 @@ async function saveEditedLibrarySong(
 
   const blocked = propagationBlockMessage(saved.title, true);
   if (blocked) {
-    setStatus(blocked, "info");
+    announce(blocked, "info");
     if (restoreEditorFocus) focusLibraryEditButton(saved.id);
     return;
   }
@@ -5507,7 +5629,7 @@ async function saveEditedLibrarySong(
   });
 
   if (!confirmed) {
-    setStatus(
+    announce(
       `Kept ${count} ${count === 1 ? "setlist copy" : "setlist copies"} unchanged. Library “${saved.title}” saved.${dirtySkipNote ? ` ${dirtySkipNote}` : ""}`,
       "info",
     );
@@ -5519,7 +5641,7 @@ async function saveEditedLibrarySong(
   // never run behind one, even if the user chose Update.
   const lateBlock = propagationBlockMessage(saved.title, true);
   if (lateBlock) {
-    setStatus(lateBlock, "info");
+    announce(lateBlock, "info");
     restoreLibraryFocus();
     return;
   }
@@ -5561,18 +5683,18 @@ async function saveEditedLibrarySong(
           `“${failure.title}” failed: ${failure.error}. Open the library song and save it again, then choose Update.`,
       )
       .join(" ");
-    setStatus(
+    announce(
       `Updated ${outcome.updated} of ${count} — ${details}${skipSuffix}`,
       "error",
     );
   } else if (outcome.skipped.length > 0) {
-    setStatus(
+    announce(
       `Updated ${outcome.updated} of ${count} —${skipSuffix}`,
       "info",
     );
   } else {
     const updatedWord = outcome.updated === 1 ? "setlist" : "setlists";
-    setStatus(
+    announce(
       `Updated “${saved.title}” in ${outcome.updated} ${updatedWord}. Gig edits there were overwritten.${skipSuffix}`,
       "success",
     );
@@ -5681,14 +5803,19 @@ async function deleteLibrarySong(song: Song): Promise<void> {
 function renderNewSongArtistOptions(): void {
   // An artist scope auto-assigns the active artist: no dropdown. The Unfiled
   // scope restores it so new songs can be filed on save.
-  newSongArtistField.hidden = activeScopeArtist() !== null;
-  if (activeScopeArtist() !== null) return;
-  const selected = newSongArtist.value;
-  renderArtistSelectOptions(newSongArtist, {
-    artistId: artists.some((artist) => artist.id === selected) ? selected : "",
-    legacyArtist: "",
-    keepLegacyArtist: false,
-  });
+  const scope = activeScopeArtist();
+  newSongArtistField.hidden = scope !== null;
+  if (scope === null) {
+    const selected = newSongArtist.value;
+    renderArtistSelectOptions(newSongArtist, {
+      artistId: artists.some((artist) => artist.id === selected) ? selected : "",
+      legacyArtist: "",
+      keepLegacyArtist: false,
+    });
+  }
+  // Scope/selection changes move the duplicate destination; also covers the
+  // cleared title after a successful Add (form reset fires no input event).
+  syncNewSongDuplicateHint();
 }
 
 /**
@@ -7865,7 +7992,7 @@ function markDirty(): void {
 
 function setStatus(
   message: string,
-  kind: "info" | "success" | "error" = "info",
+  kind: "info" | "success" | "error" | "warning" = "info",
   timeoutMs = 5000,
 ): void {
   statusEl.textContent = message;
@@ -7876,7 +8003,9 @@ function setStatus(
     statusTimer = undefined;
   }
 
-  if (kind !== "error") {
+  // "warning" persists like "error": a duplicate-title warning must not
+  // expire silently while it is the only copy (#31).
+  if (kind !== "error" && kind !== "warning") {
     statusTimer = window.setTimeout(() => {
       statusEl.textContent = "";
     }, timeoutMs);
