@@ -11,8 +11,8 @@
       "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#ffffff", "tonalRamp": ["#0b0b0b", "#292929", "#484848", "#696969", "#8c8c8c", "#b1b1b1", "#d4d4d4", "#eeeeee"] },
       "aged-paper": { "role": "neutral", "displayName": "Aged Paper", "canonical": "#f1eee7", "tonalRamp": ["#0c0b09", "#2a2925", "#494743", "#6b6963", "#8e8c87", "#b3b1ad", "#d5d4d1", "#efeeeb"] },
       "canvas-deep": { "role": "neutral", "displayName": "Canvas Deep", "canonical": "#e7e2d7", "tonalRamp": ["#0d0b07", "#2b2923", "#4b4740", "#6c6960", "#8f8c84", "#b4b1aa", "#d6d4cf", "#f0eeea"] },
-      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "#d8d2c6", "tonalRamp": ["#0d0b07", "#2c2822", "#4b473f", "#6d685f", "#908c83", "#b4b1a9", "#d7d4ce", "#f1eee9"] },
-      "hairline-strong": { "role": "neutral", "displayName": "Hairline Strong", "canonical": "#b9b1a2", "tonalRamp": ["#0e0b06", "#2c2821", "#4c473d", "#6f685c", "#918b81", "#b5b0a7", "#d8d4cc", "#f1eee8"] },
+      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "#827c70", "tonalRamp": ["#0d0b07", "#2c2822", "#4b473f", "#6d685f", "#908c83", "#b4b1a9", "#d7d4ce", "#f1eee9"] },
+      "hairline-strong": { "role": "neutral", "displayName": "Hairline Strong", "canonical": "#776f60", "tonalRamp": ["#0e0b06", "#2c2821", "#4c473d", "#6f685c", "#918b81", "#b5b0a7", "#d8d4cc", "#f1eee8"] },
       "danger": { "role": "secondary", "displayName": "Signal Rust", "canonical": "#8f3527", "tonalRamp": ["#200000", "#49150d", "#742f24", "#9e4e40", "#be7669", "#de9f93", "#fac6bc", "#ffe3da"] },
       "focus-blue": { "role": "secondary", "displayName": "Focus Blue", "canonical": "#0b63c5", "tonalRamp": ["#00062f", "#00255e", "#04458e", "#2467bd", "#568dd8", "#85b4f3", "#b1d7ff", "#d1f1ff"] },
       "warning-tint": { "role": "secondary", "displayName": "Caution Amber", "canonical": "#fdf1d7", "tonalRamp": ["#0f0b04", "#2e281b", "#4f4736", "#716854", "#938b7a", "#b7b0a1", "#d9d4c7", "#f3eee4"] },
@@ -58,7 +58,7 @@
       "refersTo": "button-primary",
       "description": "The single committing action on a view, e.g. Save or Add song.",
       "html": "<button class='ds-btn ds-btn-primary'>Save</button>",
-      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #d8d2c6; border-radius: 999px; background: #ffffff; color: #1c1b19; font: 650 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-btn:hover { border-color: #b9b1a2; background: #fbfaf7; } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; } .ds-btn-primary { border-color: #17564a; background: #17564a; color: #ffffff; } .ds-btn-primary:hover { border-color: #114238; background: #114238; }"
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #827c70; border-radius: 999px; background: #ffffff; color: #1c1b19; font: 650 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-btn:hover { border-color: #776f60; background: #fbfaf7; } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; } .ds-btn-primary { border-color: #17564a; background: #17564a; color: #ffffff; } .ds-btn-primary:hover { border-color: #114238; background: #114238; }"
     },
     {
       "name": "Secondary Button",
@@ -66,7 +66,7 @@
       "refersTo": "button",
       "description": "Default action: paper fill, hairline border, warm charcoal text.",
       "html": "<button class='ds-btn-secondary'>Duplicate</button>",
-      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #d8d2c6; border-radius: 999px; background: #ffffff; color: #1c1b19; font: 650 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-btn-secondary:hover { border-color: #b9b1a2; background: #fbfaf7; } .ds-btn-secondary:active { transform: translateY(1px); } .ds-btn-secondary:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #827c70; border-radius: 999px; background: #ffffff; color: #1c1b19; font: 650 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; } .ds-btn-secondary:hover { border-color: #776f60; background: #fbfaf7; } .ds-btn-secondary:active { transform: translateY(1px); } .ds-btn-secondary:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
     },
     {
       "name": "Danger Button",
@@ -74,7 +74,7 @@
       "refersTo": "button-danger",
       "description": "Destructive action; rust text and a tinted rust hairline, never a filled block.",
       "html": "<button class='ds-btn-danger'>Delete</button>",
-      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid #e2cbc5; border-radius: 999px; background: #ffffff; color: #8f3527; font: 650 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; } .ds-btn-danger:hover { border-color: #c99d92; background: #fff7f5; } .ds-btn-danger:active { transform: translateY(1px); } .ds-btn-danger:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid #8e7771; border-radius: 999px; background: #ffffff; color: #8f3527; font: 650 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; } .ds-btn-danger:hover { border-color: #92665b; background: #fff7f5; } .ds-btn-danger:active { transform: translateY(1px); } .ds-btn-danger:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
     },
     {
       "name": "Icon Button",
@@ -82,7 +82,7 @@
       "refersTo": "icon-button",
       "description": "44px circular row action; transparent until hover.",
       "html": "<button class='ds-icon-btn' aria-label='Edit song'>✎</button>",
-      "css": ".ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #625c52; font-size: 17px; line-height: 1; cursor: pointer; } .ds-icon-btn:hover { border-color: #d8d2c6; background: #f7f5ef; color: #1c1b19; } .ds-icon-btn:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+      "css": ".ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #625c52; font-size: 17px; line-height: 1; cursor: pointer; } .ds-icon-btn:hover { border-color: #827c70; background: #f7f5ef; color: #1c1b19; } .ds-icon-btn:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
     },
     {
       "name": "Text Field",
@@ -90,7 +90,7 @@
       "refersTo": "text-field",
       "description": "Labeled control: 11px uppercase tracked label above a 44px paper input.",
       "html": "<label class='ds-field'><span class='ds-field-label'>Venue</span><input class='ds-input' value='Matrix, Bochum' /></label>",
-      "css": ".ds-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; } .ds-field-label { color: #625c52; font: 700 11px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; } .ds-input { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #d8d2c6; border-radius: 7px; background: #ffffff; color: #1c1b19; font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; } .ds-input:hover { border-color: #b9b1a2; } .ds-input:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; } .ds-field-label { color: #625c52; font: 700 11px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; } .ds-input { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #827c70; border-radius: 7px; background: #ffffff; color: #1c1b19; font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; } .ds-input:hover { border-color: #776f60; } .ds-input:focus-visible { outline: 3px solid #0b63c5; outline-offset: 2px; }"
     },
     {
       "name": "Segmented Control",
@@ -98,7 +98,7 @@
       "refersTo": "segmented",
       "description": "Pill track for mutually exclusive modes; the checked segment is a pine pill.",
       "html": "<div class='ds-segmented' role='radiogroup' aria-label='Page layout'><label class='ds-seg'><input type='radio' name='ds-page-mode' checked /><span>Single</span></label><label class='ds-seg'><input type='radio' name='ds-page-mode' /><span>Multiple</span></label></div>",
-      "css": ".ds-segmented { display: inline-flex; padding: 3px; border: 1px solid #d8d2c6; border-radius: 999px; background: #f6f4ef; } .ds-seg { position: relative; } .ds-seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .ds-seg span { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 13px; border-radius: 999px; color: #1c1b19; font: 650 12px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; } .ds-seg input:checked + span { background: #17564a; color: #ffffff; } .ds-seg input:focus-visible + span { outline: 3px solid #0b63c5; outline-offset: 2px; }"
+      "css": ".ds-segmented { display: inline-flex; padding: 3px; border: 1px solid #827c70; border-radius: 999px; background: #f6f4ef; } .ds-seg { position: relative; } .ds-seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .ds-seg span { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 13px; border-radius: 999px; color: #1c1b19; font: 650 12px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; } .ds-seg input:checked + span { background: #17564a; color: #ffffff; } .ds-seg input:focus-visible + span { outline: 3px solid #0b63c5; outline-offset: 2px; }"
     },
     {
       "name": "Badge",
@@ -114,7 +114,7 @@
       "refersTo": "pane",
       "description": "Workspace card: white on aged paper, hairline border, near-invisible ambient edge.",
       "html": "<section class='ds-pane'><h2 class='ds-pane-title'>Song library</h2><p class='ds-pane-body'>Search, sort, and edit the reusable repertoire for this act.</p></section>",
-      "css": ".ds-pane { padding: 16px; border: 1px solid #d8d2c6; border-radius: 16px; background: #ffffff; box-shadow: 0 1px 2px rgb(28 27 25 / 0.04); } .ds-pane-title { margin: 0 0 12px; color: #1c1b19; font: 800 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; } .ds-pane-body { margin: 0; color: #625c52; font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }"
+      "css": ".ds-pane { padding: 16px; border: 1px solid #827c70; border-radius: 16px; background: #ffffff; box-shadow: 0 1px 2px rgb(28 27 25 / 0.04); } .ds-pane-title { margin: 0 0 12px; color: #1c1b19; font: 800 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; } .ds-pane-body { margin: 0; color: #625c52; font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }"
     },
     {
       "name": "Library Row",
@@ -122,7 +122,7 @@
       "refersTo": null,
       "description": "Song in the library: tinted card, 650 title, 12px key · tuning · BPM · duration meta.",
       "html": "<div class='ds-song-row'><div class='ds-song-info'><span class='ds-song-title'>Alles was bleibt</span><span class='ds-song-meta'>Am · E Std · 132 BPM · 4:12</span></div><button class='ds-icon-btn' aria-label='Add to setlist'>+</button></div>",
-      "css": ".ds-song-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid #d8d2c6; border-radius: 10px; background: #fdfcf9; } .ds-song-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .ds-song-title { overflow: hidden; color: #1c1b19; font: 650 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; text-overflow: ellipsis; white-space: nowrap; } .ds-song-meta { color: #625c52; font: 400 12px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-variant-numeric: tabular-nums; } .ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #625c52; font-size: 17px; cursor: pointer; } .ds-icon-btn:hover { border-color: #d8d2c6; background: #f7f5ef; color: #1c1b19; }"
+      "css": ".ds-song-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid #827c70; border-radius: 10px; background: #fdfcf9; } .ds-song-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .ds-song-title { overflow: hidden; color: #1c1b19; font: 650 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; text-overflow: ellipsis; white-space: nowrap; } .ds-song-meta { color: #625c52; font: 400 12px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-variant-numeric: tabular-nums; } .ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #625c52; font-size: 17px; cursor: pointer; } .ds-icon-btn:hover { border-color: #827c70; background: #f7f5ef; color: #1c1b19; }"
     },
     {
       "name": "Printable Sheet Header",

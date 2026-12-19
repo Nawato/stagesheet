@@ -10,8 +10,8 @@
   --canvas-deep: #e7e2d7;
   --wash: #f6f4ef;
   --card-tint: #fbfaf7;
-  --line: #d8d2c6;
-  --line-strong: #b9b1a2;
+  --line: #827c70;
+  --line-strong: #776f60;
   --accent: #17564a;
   --accent-strong: #114238;
   --danger: #8f3527;
@@ -115,7 +115,7 @@ input[type="file"] {
 }
 
 input[type="file"]::file-selector-button {
-  min-height: 38px;
+  min-height: var(--tap);
   margin-right: 10px;
   padding: 0 13px;
   border: 1px solid var(--line);
@@ -406,12 +406,12 @@ input[type="file"]::file-selector-button {
 }
 
 .btn-danger {
-  border-color: #e2cbc5;
+  border-color: #8e7771;
   color: var(--danger);
 }
 
 .btn-danger:hover {
-  border-color: #c99d92;
+  border-color: #92665b;
   background: #fff7f5;
 }
 
@@ -607,7 +607,7 @@ input[type="file"]::file-selector-button {
   font: inherit;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  line-height: 42px;
+  line-height: var(--tap);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
