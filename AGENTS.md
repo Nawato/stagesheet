@@ -76,6 +76,11 @@ updated in the same commit as the change they describe.
   Parent may trim roles with a logged reason. Skip reviews for
   docs-only/trivial changes. Reviewers are independent of the implementer:
   nobody reviews their own work.
+  Automated external PR review (issue #33, decided 2026-12-19): none
+  adopted — the tiered agent reviews above plus the required CI check are
+  the enforcement (branch protection already requires the check and a PR).
+  Revisit if collaborators or bots gain write access; then also require
+  review/CODEOWNERS for `.github/workflows/**` (see SKILL.md Delivery).
 - Fix every blocker and major finding, then re-run only the affected
   reviewers; minor findings may be deferred only with a written reason.
   Stop when no blocker/major remains (or all remaining are waived with
