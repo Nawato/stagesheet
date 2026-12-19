@@ -8,7 +8,9 @@
  * Rust validation, serde defaults, persistence, logo decoding, and backup
  * dialogs stay covered by `cargo test` and manual desktop QA; unsupported
  * commands throw, logo import/removal are intentionally stubbed, and only the
- * error hooks needed for rollback/warning tests are simulated.
+ * error hooks needed for rollback/warning tests are simulated. Export save
+ * dialogs/fs writes are captured (`__STAGESHEET_FAKE__.exports()`) so export
+ * specs can inspect the written bytes.
  */
 
 import { expect, type Page } from "@playwright/test";
@@ -90,6 +92,7 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
       songs: initial.songs ?? [],
       setlists: initial.setlists ?? [],
       logoFiles: initial.logoFiles ?? {},
+      exports: {} as Record<string, number[]>,
       saveSetlistCalls: 0,
       failSaveSetlistAt: null as number | null,
       failDeleteSetlist: false,
@@ -134,7 +137,11 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
       }
     };
 
-    const invoke = async (cmd: string, args: Record<string, any> = {}) => {
+    const invoke = async (
+      cmd: string,
+      args: any = {},
+      opts?: { headers?: Record<string, string> },
+    ) => {
       switch (cmd) {
         case "list_artists":
           return clone(state.artists);
@@ -259,6 +266,39 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
           if (!bytes) throw new Error("No such file or directory");
           return bytes;
         }
+        // plugin-dialog `save()` invokes { options } with defaultPath/filters.
+        case "plugin:dialog|save": {
+          const options = args?.options ?? {};
+          const ext =
+            options.filters?.[0]?.extensions?.[0] ??
+            String(options.defaultPath ?? "").split(".").pop() ??
+            "txt";
+          const base =
+            String(options.defaultPath ?? "").split(/[\\/]/).pop() || `out.${ext}`;
+          return `/fake-export/${base.includes(".") ? base : `out.${ext}`}`;
+        }
+        // plugin-fs `writeFile` invokes with the bytes as args and the path
+        // percent-encoded in the invoke headers (third argument).
+        case "plugin:fs|write_file": {
+          const headerPath = opts?.headers?.path;
+          const path = headerPath
+            ? decodeURIComponent(headerPath)
+            : typeof args?.path === "string"
+              ? args.path
+              : "/fake-export/out";
+          const bytes =
+            args instanceof Uint8Array
+              ? Array.from(args)
+              : args instanceof ArrayBuffer
+                ? Array.from(new Uint8Array(args))
+                : Array.isArray(args)
+                  ? Array.from(args)
+                  : [];
+          state.exports[path] = bytes;
+          return null;
+        }
+        case "plugin:opener|open_path":
+          return null;
         default:
           throw new Error(`Unsupported fake command: ${cmd}`);
       }
@@ -279,6 +319,7 @@ export async function openApp(page: Page, seed: Seed = {}): Promise<void> {
           songs: state.songs,
           setlists: state.setlists,
         }),
+      exports: () => clone(state.exports),
     };
   }, seed);
   await page.goto("/");
