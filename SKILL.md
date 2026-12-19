@@ -448,7 +448,14 @@ Serde notes:
 song/setlist ids through `save_song`/`save_setlist` loops with `allowUnfiled`
 and reports per-record failures. Its confirm names the consequence:
 `Delete artist “<name>”? N songs and M setlists will become unfiled.` The backend
-deliberately has no bulk import or cascade command.
+deliberately has no bulk import or cascade command. Artist-delete undo
+(session-only, on the slice 1 undo stack) snapshots the artist and every
+referencing record before nulling, then restores `save_artist` first and
+re-files each record through the normal `save_*` path (no fourth
+`allow_unfiled`) only while its persisted version still matches the expected
+post-delete version; the artist logo removal is deferred to expiry, the
+delete's own scope fallback does not expire the entry, and undo never
+recreates a Feature 30 pending-logo-pin retry.
 
 JS argument keys are camelCase (`setlistId`, `fileName`, `allowUnfiled`,
 `logoBytes`, `logoFileName`); model fields are snake_case.
