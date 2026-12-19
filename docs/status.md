@@ -436,6 +436,15 @@ commit as each change.
 - Accessibility conformance target + audit (#21): `PRODUCT.md` now records
   WCAG 2.2 AA for app chrome (printed/exported sheet excluded — see the audit
   table below). Docs-only; open gaps are listed as follow-ups, not fixed here.
+- Item-editor focus and validation (#44, #42): keyboard reorder/remove in the
+  running order restores focus to the equivalent rebuilt control — the same
+  action on the moved row (falling back to the opposite move at an edge, then
+  its summary) and, on remove, the summary of the row that took its place
+  (Add break when the list empties) — instead of dropping focus to `<body>`;
+  mouse and drag behaviour are unchanged. An invalid item song duration now
+  carries `aria-invalid="true"` (cleared when valid) via the shared
+  `markFieldInvalid` signalling alongside the existing border class and error
+  status, mirroring the library editor.
 
 ### Accessibility audit (#21, 2026-12-19)
 
@@ -454,7 +463,7 @@ real webview/assistive technology. Text-contrast ratios were computed from the
 | Export menu: keyboard, Escape returns focus | `index.html` Export button (`aria-haspopup="menu"`, `aria-expanded`, `aria-controls`) + `role="menu"`/`menuitem` items; `openExportMenu`/`closeExportMenu`/`focusExportMenuItem` in `main.ts` (Arrow/Home/End, Escape returns focus to Export, Tab/outside closes) | Pass |
 | Inline editors — labels | `index.html` `label for=` on all static fields; dynamic fields via `labeledField`/`textField` (wrapping `<label>`) and `htmlFor` labels in the landing create/edit forms (`buildLandingCreateForm`, `buildLandingArtistEditForm`) | Pass |
 | Inline library/artist editors — focus, Escape, validation | `buildLibraryEditor`/`focusLibraryEditor`/`cancelLibraryEditor`/`focusLibraryEditButton` in `main.ts` (first input focused, Escape cancels back to Edit, invalid fields get `aria-invalid` + status + focus, focus memory across re-renders); `cancelArtistEdit` returns focus to the artist Edit button | Pass |
-| Setlist item editors + reorder/remove | Native `<details>`/`<summary>` (`buildSongItem`/`buildBreakItem`, 44px summary in `app.css`); ↑/↓ `actionButton`s with `aria-label` as the keyboard alternative to drag (`buildItemActions`, grip `aria-hidden`) | Gap — `moveItem`/`removeItem` rebuild via `renderItems` with no focus restore, so focus drops to `<body>`; item song-duration invalid marks only the border class, no `aria-invalid` |
+| Setlist item editors + reorder/remove | Native `<details>`/`<summary>` (`buildSongItem`/`buildBreakItem`, 44px summary in `app.css`); ↑/↓ `actionButton`s with `aria-label` as the keyboard alternative to drag (`buildItemActions`, grip `aria-hidden`); `moveItem`/`removeItem` restore focus after `renderItems` (`captureItemActionFocus`/`focusItemAction`, summary fallback) and the song-duration field uses `markFieldInvalid` (`aria-invalid`) (#44/#42) | Pass in code + Playwright (#44/#42); desktop `:focus-visible` Unverified — desktop QA |
 | Scope switching + dirty guard announcements | Native labelled `<select>` (`#setlist-artist-filter`); `switchScope` dirty guard is the native `confirmDiscard`; blocked switches announce via `setStatus` error; a successful switch announces `Switched to <artist\|Unfiled> scope.` (#45) | Pass (#45; direct `dirty` assignments and the `enterScope` landing path unchanged); real screen-reader announcement Unverified — desktop QA |
 | Status announcements | `index.html` `#status` (polite) plus an always-present `#status-alert` (`role="alert"`) for errors and `#dirty-indicator` as a polite live region; `setStatus` mirrors errors assertively with clear-then-set repeats and `markDirty` announces only on clean→dirty (#45) | Pass in code + headless DOM-sequence test (#45); real screen-reader behaviour Unverified — desktop QA |
 | Keyboard focus visible, focus order | Global `:focus-visible` 3px ring in `app.css` (also `.segmented input:focus-visible + span` for the hidden radios); no positive `tabindex`, no `outline: none` in `src/` | Pass in code; `:focus-visible` after programmatic focus Unverified — desktop QA |
