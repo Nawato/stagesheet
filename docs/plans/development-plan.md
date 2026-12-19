@@ -195,6 +195,17 @@ WebView2/WKWebView when available):**
   were not recorded separately; WebKitGTK single-page repetition remains
   the known bug-17205 limitation multi-page mode works around.
 
+**Vector PDF spike (#4, 2026-12-19):** `spike/typst-pdf/` proves a
+pure-Rust typst pipeline renders exact-A4, selectable/tagged-text PDFs
+(short 1 p / 70 KB, long 2 p / 107 KB, repeated header/footer, embedded
+logo, no artist name) in ~10 ms. Decision: keep the raster exporter as
+the default and treat vector as a future opt-in; do not replace yet —
+PNG export, Single-mode auto-fit, and SVG logos are unhandled, HTML vs
+Typst would be two layout engines, and the stripped spike binary is
+~40 MB (381-crate tree) plus bundled fonts. Implementation of an opt-in
+vector export is a follow-up feature, gated on those three gaps and
+paper QA. See `spike/typst-pdf/README.md`.
+
 ## Risks
 
 | Risk | Mitigation |

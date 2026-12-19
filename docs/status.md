@@ -479,7 +479,7 @@ Tracked as GitHub issues since 2026-12-19 (the backlog moved out of this file):
   WebKitGTK/WKWebView/WebView2; see the development-plan checklist).
   Pending desktop QA (Features 27/28/30/31) — #2. Split helper fixed,
   desktop QA pending — #3.
-  Vector PDF via `typst` — #4.
+  Vector PDF via `typst` — #4 (spike `spike/typst-pdf/`: selectable A4 works, ~10 ms, 70–107 KB; recommendation offer-both, decision pending).
 - Android/iOS initialization + native share — #5. Signing/notarization (P3) — #6
   (unsigned tag-push automation via `.github/workflows/release.yml` exists).
 - Also tracked: auto-update #7, SQLite #8, undo

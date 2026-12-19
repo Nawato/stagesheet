@@ -1,0 +1,15 @@
+[package]
+name = "stagesheet-typst-spike"
+version = "0.1.0"
+edition = "2021"
+description = "Issue #4 spike: can typst + typst-pdf render a selectable-text A4 setlist sheet? Standalone, not part of the app workspace."
+license = "MIT"
+
+# Detach from any parent workspace: this crate must NOT join src-tauri's workspace.
+[workspace]
+
+[dependencies]
+image = { version = "0.25.9", default-features = false, features = ["png", "jpeg"] }
+typst = "=0.15.1"
+typst-layout = "=0.15.1"
+typst-pdf = "=0.15.1"
