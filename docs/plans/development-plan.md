@@ -153,12 +153,12 @@ harness were removed when the exporter shipped.
 ## QA strategy
 
 **Rust gate:** `cargo test` in `src-tauri` (list in `SKILL.md`). Note: the
-`tauri` crate needs the `webkit2gtk-4.1` system libraries to compile even for
-pure model/storage tests, so the gate is environment-dependent (README lists
-the packages; `.github/workflows/ci.yml` installs them on `ubuntu-latest`). If
-that becomes a recurring blocker, split `models`/`storage`/`error` into a
-dependency-light crate so the core tests compile anywhere; deferred until it
-actually hurts.
+model/storage tests live in the dependency-light `stagesheet-core` crate
+(#17, split out of the app crate), so `cargo test -p stagesheet-core` runs
+without GUI libraries; the full app `cargo test` still needs the
+`webkit2gtk-4.1` system libraries for the `tauri` crate (README lists the
+packages; `.github/workflows/ci.yml` installs them on `ubuntu-latest` for
+the app job and runs the core tests in a separate GUI-free job).
 
 **Frontend gate:** `npm run build` (TypeScript strict + Vite production
 bundle) plus `npm test` (Vitest units + Playwright Chromium E2E). All gates
@@ -195,7 +195,7 @@ WebView2/WKWebView when available):**
 | --- | --- |
 | `html-to-image` fidelity in WebKitGTK (SVG foreignObject) | Phase 5a spike verified the raster path with the prep step; cross-engine and physical-paper QA remain in Phase 6; PNG fallback and vector PDF via `typst` stay post-MVP options |
 | Print pagination differs per engine | Repeated thead/tfoot + `break-inside: avoid` already implemented; manual paper QA per engine |
-| `cargo test` needs webkit2gtk system libs locally and in CI | README prerequisite; `.github/workflows/ci.yml` installs the packages; optional dependency-light test crate if blocked |
+| App-crate `cargo test` needs webkit2gtk system libs locally and in CI | Dependency-light `stagesheet-core` crate (#17) carries the model/storage tests GUI-free (separate CI job); README prerequisite + `.github/workflows/ci.yml` installs the packages for the app job |
 | Temp+rename writes had no `fsync`; a crash could lose the newest write | Mitigated by issue #16: temp file `sync_all()` before atomic rename (also for logo imports), failed writes clean up their temp file, and Unix parents are fsynced after rename; Windows directory fsync is a documented no-op. Backup/restore remains the escape hatch. |
 | `songs.json` degrades past ~1000 songs / slow search | Trigger to migrate to SQLite (P3) |
 | Count-based column presets drifted for some toggle combos | Fixed by Feature 10: per-combination widths summing to 100% + alignment QA matrix |

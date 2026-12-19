@@ -121,8 +121,9 @@ Apply the lens matching the change; full rounds cover all three:
   fake for feature flows). Install the browser once with
   `npx playwright install chromium`.
 - `npm run test:rust` from the root (or `cargo test` in `src-tauri`) must
-  pass; the `tauri` crate needs the `webkit2gtk-4.1` system libraries to
-  compile even for pure model tests (prerequisites in `README.md`).
+  pass; the full app crate needs the `webkit2gtk-4.1` system libraries to
+  compile, but the Tauri-free core tests (`cargo test -p stagesheet-core`
+  in `src-tauri`) do not (prerequisites in `README.md`).
 - Frontend-only iteration can run in a browser via `npm run dev` (the app
   runs degraded without the Tauri backend).
 - CI (`.github/workflows/ci.yml`) runs the Gates on every push to `main`
@@ -152,4 +153,5 @@ Apply the lens matching the change; full rounds cover all three:
   `library`, `artists`, `setlists`, `backup`, `logo`, `workspace`,
   `layout`. One logical change per commit.
 - Release version bumps touch `package.json`, `src-tauri/tauri.conf.json`,
-  and `src-tauri/Cargo.toml` together.
+  `src-tauri/Cargo.toml`, and `src-tauri/crates/stagesheet-core/Cargo.toml`
+  together.

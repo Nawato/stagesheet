@@ -30,11 +30,12 @@ src/
   format.ts / dom.ts     duration/date helpers / tiny element helper
   styles/                app.css (chrome + preview) / print.css (@page A4)
 src-tauri/
+  Cargo.toml             workspace: app crate + crates/stagesheet-core
   src/lib.rs             shared entry (desktop + mobile); main.rs calls it
-  src/models.rs          Artist, Song, SetlistItem, SheetOptions, … (+ tests)
-  src/storage.rs         JSON persistence (+ tests)
   src/commands.rs        async #[tauri::command] handlers
-  src/error.rs           thiserror AppError
+  crates/stagesheet-core/  Tauri-free core: models.rs (Artist, Song, …) /
+                         storage.rs (JSON persistence) / error.rs (AppError),
+                         each with tests; version mirrors the app package
   capabilities/default.json
   tauri.conf.json
 tests/
@@ -53,7 +54,8 @@ LICENSE                    MIT
 
 Prerequisites: Rust 1.85+, Node 20+, and the Tauri v2 system dependencies
 for your platform (on Linux: `webkit2gtk-4.1`, `gtk3`, `libsoup3` dev
-packages).
+packages). The `stagesheet-core` crate (models/storage/error) is Tauri-free:
+its tests need none of those GUI libraries, while the full app tests still do.
 
 ```bash
 npm install
@@ -64,7 +66,8 @@ npm run build       # type-check + production frontend bundle
 npm test            # build + Vitest units + Playwright E2E
 npm run test:unit   # Vitest units only
 npm run test:e2e    # Playwright Chromium E2E only (expects a build)
-npm run test:rust   # Rust tests (needs the webkit2gtk-4.1 dev libraries)
+npm run test:rust   # Rust tests, app + core (needs the webkit2gtk-4.1 dev libraries)
+cargo test -p stagesheet-core --manifest-path src-tauri/Cargo.toml  # core only — no webkit2gtk needed
 npm run tauri build # desktop bundles
 ```
 
@@ -85,8 +88,9 @@ run). Direct pushes to `main` are break-glass only. CI does not build
 bundles, initialise mobile projects, or sign anything. Releases
 (`.github/workflows/release.yml`) run on every `v*` tag: Windows, Linux, and
 macOS (ARM) bundles are built and auto-published as GitHub Releases. Keep
-`package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`
-versions in sync. Builds are unsigned. Optional local enforcement: enable
+`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and
+`src-tauri/crates/stagesheet-core/Cargo.toml` versions in sync. Builds are
+unsigned. Optional local enforcement: enable
 the pre-push hook mirroring the gates with
 `git config core.hooksPath .githooks` (bypass once with
 `STAGESHEET_SKIP_PREPUSH=1 git push`); it skips markdown-only local ranges.

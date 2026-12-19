@@ -13,6 +13,11 @@ rust-version = "1.85"
 name = "stagesheet_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[workspace]
+members = [".", "crates/stagesheet-core"]
+# Bare `cargo test` (npm run test:rust) must keep covering both crates.
+default-members = [".", "crates/stagesheet-core"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -21,13 +26,8 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-opener = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+stagesheet-core = { path = "crates/stagesheet-core" }
 uuid = { version = "1", features = ["serde", "v4"] }
-chrono = { version = "0.4", features = ["serde"] }
-thiserror = "2"
-tokio = { version = "1", features = ["fs", "sync"] }
-image = { version = "0.25.9", default-features = false, features = ["png", "jpeg"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
@@ -36,7 +36,3 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
-
-[dev-dependencies]
-tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

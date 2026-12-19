@@ -5,7 +5,8 @@ contract lives in `SKILL.md`; these specs extend it and must update it in the
 same commit. Statuses: **Todo** / **In progress** / **Done**.
 
 Context: before Feature 14, `Song` was `{ title, artist, bpm, key, tuning,
-duration_secs, notes }` (`src-tauri/src/models.rs`, `src/types.ts`), with
+duration_secs, notes }` (`src-tauri/crates/stagesheet-core/src/models.rs`,
+`src/types.ts`), with
 `artist` as free text and no artist records. Setlist items store Song *copies*
 (deliberate: editing the library never rewrites saved setlists by default;
 Feature 28's per-edit song offer and Feature 30's explicit artist-logo Keep

@@ -37,7 +37,7 @@ cross-reference by name instead of repeating it.
    markup into the DOM: stored SVGs may contain scripts, and `<img>` is the
    one context where they cannot execute.
 
-## Data contract (`src-tauri/src/models.rs` and `src/types.ts`)
+## Data contract (`src-tauri/crates/stagesheet-core/src/models.rs` and `src/types.ts`)
 
 ```rust
 pub enum LogoAlignment { Left, Center, Right } // Center is the default
@@ -791,8 +791,10 @@ off; no required approvals so self-authored PRs can auto-merge).
   reorder), dangling artist ids, duration totals with breaks (second
   precision), reorder bounds, storage CRUD, reference-aware logo removal,
   raster downscaling past 1024 px with small/SVG logos untouched. (The
-  `tauri` crate needs the `webkit2gtk-4.1` dev libraries even for pure
-  model tests.)
+  model/storage tests live in the Tauri-free `stagesheet-core` crate:
+  `cargo test -p stagesheet-core` in `src-tauri` needs no GUI libraries,
+  while the full app `cargo test` still needs the `webkit2gtk-4.1` dev
+  libraries for the `tauri` crate.)
 - `npm run build`: TypeScript strict + Vite production bundle.
 - `npm test`: build + test typecheck (`tsconfig.tests.json`) + Vitest units
   for `format.ts` + Playwright Chromium E2E against the production frontend.

@@ -1,0 +1,22 @@
+[package]
+name = "stagesheet-core"
+# Keep in sync with the app package version in ../../Cargo.toml.
+version = "0.5.0"
+description = "StageSheet domain models and JSON storage (Tauri-free)"
+license = "MIT"
+authors = ["Nawato"]
+edition = "2024"
+rust-version = "1.85"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["serde", "v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "sync", "io-util"] }
+image = { version = "0.25.9", default-features = false, features = ["png", "jpeg"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
