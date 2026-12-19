@@ -325,6 +325,18 @@ Serde notes:
   Escape closes a reopened landing page (an open artist-edit draft cancels
   first without closing) and focus returns to the scope switcher. 44px
   targets, labels, keyboard focus, and dialog/menu/select aria throughout.
+- **Confirmations (issue #41)**: every confirm-gated action — dirty-discard
+  (`confirmDiscard`, incl. the setlist picker, New/Templates, scope-switch, and
+  landing scope-entry guards), setlist delete/discard, library song remove,
+  artist delete, backup restore, and the unfiled-assignment offer — uses the
+  custom modal dialog pattern via `showConfirmDialog` on the
+  `showChoiceDialog` machinery (`role="dialog"`, `aria-modal`, inert
+  background incl. a visible landing overlay, focus trapped, initial focus on
+  the safe **Cancel**, Escape/Enter-on-Cancel = cancel, focus restored to the
+  originating control on close). Never native `window.confirm`: its
+  focus/announcement behaviour is unverified and inconsistent across desktop
+  webviews. Message copy stays verbatim (counts and consequences included);
+  the confirm button carries the per-site destructive label.
 
 - `Setlist.sheet_options` carries a field-level `#[serde(default)]`; the
   `SheetOptions` struct carries a **container-level** `#[serde(default)]` and a

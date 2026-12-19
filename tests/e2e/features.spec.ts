@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  cancelUnfiledAssignOffer,
   enterArtist,
   fakeSnapshot,
   makeArtist,
@@ -477,26 +478,65 @@ test("#19 skips discard prompts for untouched blank drafts", async ({ page }) =>
   await openApp(page, seed);
   await enterArtist(page, ARTIST_A);
 
-  const dialogs: string[] = [];
+  // Native dialogs must never fire (#41): confirms go through the custom
+  // modal dialog, driven here like a user would.
+  const nativeDialogs: string[] = [];
   page.on("dialog", async (dialog) => {
-    dialogs.push(dialog.message());
+    nativeDialogs.push(dialog.message());
     await dialog.dismiss();
   });
 
   await expect(page.locator("#item-list .item-row")).toHaveCount(0);
   await expect(page.locator("#delete-setlist")).toHaveText("Discard");
   await page.locator("#delete-setlist").click();
-  expect(dialogs).toEqual([]);
+  await expect(page.getByRole("dialog")).toBeHidden();
+  expect(nativeDialogs).toEqual([]);
 
   await page.locator("#setlist-artist-filter").selectOption(ARTIST_B);
   await expect(page.locator("#setlist-artist-filter")).toHaveValue(ARTIST_B);
-  expect(dialogs).toEqual([]);
+  await expect(page.getByRole("dialog")).toBeHidden();
+  expect(nativeDialogs).toEqual([]);
 
   await page.locator("#setlist-title").fill("Edited draft");
   await page.locator("#setlist-artist-filter").selectOption(ARTIST_A);
-  await expect.poll(() => dialogs.length).toBe(1);
+  const dialog = page.getByRole("dialog", { name: "Discard changes?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".choice-dialog-body")).toHaveText(
+    "Discard unsaved changes to this setlist?",
+  );
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  expect(nativeDialogs).toEqual([]);
   await expect(page.locator("#setlist-artist-filter")).toHaveValue(ARTIST_B);
   await expect(page.locator("#setlist-title")).toHaveValue("Edited draft");
+});
+
+test("#41 library song delete confirms through the custom dialog", async ({ page }) => {
+  await openWithBase(page);
+
+  const removeButton = page.getByRole("button", { name: "Remove Opener from the library" });
+  await expect(removeButton).toBeVisible();
+
+  await removeButton.click();
+  const dialog = page.getByRole("dialog", { name: "Remove song?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".choice-dialog-body")).toHaveText(
+    "Remove “Opener” from the library? Setlists keep their own copies.",
+  );
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  expect((await fakeSnapshot(page)).songs.map((song) => song.id)).toContain("song-opener");
+
+  await removeButton.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Remove Opener from the library" })).toHaveCount(0);
+  expect((await fakeSnapshot(page)).songs.map((song) => song.id)).not.toContain("song-opener");
 });
 
 test("#44 keyboard reorder/remove restores focus to the rebuilt row", async ({ page }) => {
@@ -626,6 +666,9 @@ test("#45 errors announce assertively, repeats re-announce, dirty and scope stat
   await expect(status).toContainText("Switched to Guest Artist scope.");
   await expect(status).toHaveAttribute("data-kind", "success");
   await expect(statusAlert).toBeEmpty();
+  // Entering Guest Artist offers the unfiled assignment through the custom
+  // dialog (#41); decline it so the next switch is not inert-blocked.
+  await cancelUnfiledAssignOffer(page);
 
   await page.locator("#setlist-artist-filter").selectOption("__unfiled__");
   await expect(status).toContainText("Switched to Unfiled scope.");

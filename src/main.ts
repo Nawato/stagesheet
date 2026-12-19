@@ -1101,7 +1101,7 @@ async function createNewSetlistDraft(template?: NewSetlistTemplate): Promise<voi
 /** One-click Empty stays the default; Templates is the separate dialog path. */
 async function startNewSetlist(): Promise<void> {
   if (blockNewSetlist()) return;
-  if (!confirmDiscard()) return;
+  if (!(await confirmDiscard())) return;
   await createNewSetlistDraft();
 }
 
@@ -1121,7 +1121,7 @@ async function startNewSetlistFromTemplate(): Promise<void> {
     restoreFocus: () => newSetlistTemplateButton.focus(),
   });
   if (chosen === null) return;
-  if (!confirmDiscard()) {
+  if (!(await confirmDiscard())) {
     newSetlistTemplateButton.focus();
     return;
   }
@@ -1150,7 +1150,7 @@ async function loadSetlistById(id: string): Promise<boolean> {
   const next = setlists.find((setlist) => setlist.id === id);
   if (!next || next.id === current.id) return false;
 
-  if (!confirmDiscard()) return false;
+  if (!(await confirmDiscard())) return false;
 
   pendingLogoRemovals.clear();
   clearLogoPreview();
@@ -1356,10 +1356,15 @@ async function deleteCurrent(): Promise<void> {
   const persisted = setlists.some((setlist) => setlist.id === current?.id);
   const pristineBlank = !persisted && isPristineBlankDraft(current);
   if (!pristineBlank) {
-    const message = persisted
-      ? `Delete “${current.title}”? This cannot be undone.`
-      : "Discard this unsaved setlist?";
-    if (!window.confirm(message)) return;
+    const confirmed = await showConfirmDialog({
+      heading: persisted ? "Delete setlist?" : "Discard setlist?",
+      message: persisted
+        ? `Delete “${current.title}”? This cannot be undone.`
+        : "Discard this unsaved setlist?",
+      confirmLabel: persisted ? "Delete" : "Discard",
+      destructive: true,
+    });
+    if (!confirmed) return;
   }
 
   const persistedVersion = setlists.find((setlist) => setlist.id === current?.id);
@@ -2370,20 +2375,24 @@ async function restoreLibrary(): Promise<void> {
       : referencedLogos.length > 0
         ? "Logo images are not embedded in this backup — re-import any missing logos afterwards. "
         : "";
-  const confirmed = window.confirm(
-    `Restore ${countLabel(envelope.artists.length, "artist")}, ${countLabel(envelope.songs.length, "song")} and ${countLabel(envelope.setlists.length, "setlist")} from ${baseName(picked.path)}?\n\n` +
+  const confirmed = await showConfirmDialog({
+    heading: "Restore backup?",
+    message:
+      `Restore ${countLabel(envelope.artists.length, "artist")}, ${countLabel(envelope.songs.length, "song")} and ${countLabel(envelope.setlists.length, "setlist")} from ${baseName(picked.path)}?\n\n` +
       "Existing records with the same IDs are overwritten; nothing else is deleted. " +
       "Artists are restored first so song and setlist assignments resolve immediately. " +
       logoNote +
       skippedNote +
       skippedLogoNote,
-  );
+    confirmLabel: "Restore",
+    destructive: true,
+  });
   if (!confirmed) {
     setStatus("Restore canceled.");
     return;
   }
 
-  if (dirty && !confirmDiscard()) {
+  if (dirty && !(await confirmDiscard())) {
     setStatus("Restore canceled.");
     return;
   }
@@ -2613,6 +2622,8 @@ interface ChoiceDialogOptions {
   body: string | string[];
   keepLabel: string;
   confirmLabel: string;
+  /** Styles the confirm action as destructive (outline danger) instead of plain. */
+  destructive?: boolean;
   /** Restores focus to the originating/stable control once the modal is gone. */
   restoreFocus: () => void;
 }
@@ -2649,7 +2660,11 @@ function showChoiceDialog(options: ChoiceDialogOptions): Promise<boolean> {
   const actions = el("div", "choice-dialog-actions");
   const keepButton = el("button", "btn btn-primary", options.keepLabel);
   keepButton.type = "button";
-  const confirmButton = el("button", "btn", options.confirmLabel);
+  const confirmButton = el(
+    "button",
+    options.destructive ? "btn btn-danger" : "btn",
+    options.confirmLabel,
+  );
   confirmButton.type = "button";
   actions.append(keepButton, confirmButton);
   dialog.append(heading, body, actions);
@@ -2739,6 +2754,40 @@ function showChoiceDialog(options: ChoiceDialogOptions): Promise<boolean> {
     document.addEventListener("focusin", handleFocusIn);
 
     keepButton.focus();
+  });
+}
+
+interface ConfirmDialogOptions {
+  heading: string;
+  /** Verbatim legacy `window.confirm` copy, rendered as the dialog body. */
+  message: string;
+  confirmLabel: string;
+  destructive?: boolean;
+  /** Defaults to restoring focus to the control focused when the dialog opened. */
+  restoreFocus?: () => void;
+}
+
+/**
+ * Issue #41: the confirm prompt for destructive/confirm-gated actions, on the
+ * `showChoiceDialog` machinery (inert background, focus trap, safe **Cancel**
+ * focused, Escape/Enter-on-Cancel cancel, focus restored on close). Native
+ * `window.confirm` is never used: its focus/announcement behaviour cannot be
+ * verified in the desktop webviews and it breaks the house dialog pattern.
+ */
+function showConfirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
+  const previousFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  return showChoiceDialog({
+    heading: options.heading,
+    body: options.message,
+    keepLabel: "Cancel",
+    confirmLabel: options.confirmLabel,
+    destructive: options.destructive,
+    restoreFocus:
+      options.restoreFocus ??
+      (() => {
+        if (previousFocus?.isConnected) previousFocus.focus();
+      }),
   });
 }
 
@@ -3133,10 +3182,15 @@ function isPristineBlankDraft(setlist: Setlist | null): boolean {
   );
 }
 
-function confirmDiscard(): boolean {
+async function confirmDiscard(): Promise<boolean> {
   if (!dirty) return true;
   if (isPristineBlankDraft(current)) return true;
-  return window.confirm("Discard unsaved changes to this setlist?");
+  return showConfirmDialog({
+    heading: "Discard changes?",
+    message: "Discard unsaved changes to this setlist?",
+    confirmLabel: "Discard",
+    destructive: true,
+  });
 }
 
 /**
@@ -3342,7 +3396,7 @@ async function switchScope(next: string): Promise<void> {
     renderScopePicker();
     return;
   }
-  if (dirty && !confirmDiscard()) {
+  if (dirty && !(await confirmDiscard())) {
     renderScopePicker();
     return;
   }
@@ -6723,7 +6777,13 @@ async function deleteLibrarySong(song: Song): Promise<void> {
     setStatus("Wait for this song's save to finish before deleting it.", "info");
     return;
   }
-  if (!window.confirm(`Remove “${song.title}” from the library? Setlists keep their own copies.`)) {
+  const confirmed = await showConfirmDialog({
+    heading: "Remove song?",
+    message: `Remove “${song.title}” from the library? Setlists keep their own copies.`,
+    confirmLabel: "Remove",
+    destructive: true,
+  });
+  if (!confirmed) {
     return;
   }
 
@@ -7816,9 +7876,12 @@ async function deleteArtist(artist: Artist): Promise<void> {
   const nulledSetlistCount = setlists.filter(
     (setlist) => normalizeArtistId(setlist.artist_id) === artist.id,
   ).length;
-  const confirmed = window.confirm(
-    `Delete artist “${artist.name}”? ${countLabel(nulledSongCount, "song")} and ${countLabel(nulledSetlistCount, "setlist")} will become unfiled.`,
-  );
+  const confirmed = await showConfirmDialog({
+    heading: "Delete artist?",
+    message: `Delete artist “${artist.name}”? ${countLabel(nulledSongCount, "song")} and ${countLabel(nulledSetlistCount, "setlist")} will become unfiled.`,
+    confirmLabel: "Delete",
+    destructive: true,
+  });
   if (!confirmed) return;
 
   const editingThis =
@@ -7994,7 +8057,7 @@ async function enterScope(id: string): Promise<void> {
     return;
   }
   if (captureGuard()) return;
-  if (dirty && !confirmDiscard()) return;
+  if (dirty && !(await confirmDiscard())) return;
 
   enteringScope = true;
   landingCard.setAttribute("aria-busy", "true");
@@ -8681,9 +8744,12 @@ async function maybeOfferUnfiledAssignment(scope: Artist): Promise<void> {
   if (landingOffered.get(scope.id) === signature) return;
   landingOffered.set(scope.id, signature);
 
-  const confirmed = window.confirm(
-    `${countLabel(offerSongs.length, "song")} and ${countLabel(offerSetlists.length, "setlist")} have no artist. Assign them to “${artistLabel(scope)}”?`,
-  );
+  const confirmed = await showConfirmDialog({
+    heading: "Assign unfiled records?",
+    message: `${countLabel(offerSongs.length, "song")} and ${countLabel(offerSetlists.length, "setlist")} have no artist. Assign them to “${artistLabel(scope)}”?`,
+    confirmLabel: "Assign",
+    restoreFocus: () => setlistArtistFilterSelect.focus(),
+  });
   if (!confirmed) return;
 
   let assignedSongs = 0;
